@@ -3,7 +3,7 @@ import path from 'node:path';
 import started from 'electron-squirrel-startup';
 import { store } from './store';
 import { discordClient } from './discord/client';
-import { registerShortcuts, unregisterShortcuts, reregisterShortcuts } from './shortcuts/manager';
+import { registerShortcuts, unregisterShortcuts, reregisterShortcuts, setToggleOverlay } from './shortcuts/manager';
 import type { AppSettings, OverlayPosition } from './shared/types';
 
 if (started) app.quit();
@@ -174,7 +174,7 @@ function setupIpc() {
   ipcMain.handle('settings:get', () => store.store);
 
   ipcMain.handle('settings:save', (_e: Electron.IpcMainInvokeEvent, partial: Partial<AppSettings>) => {
-    const needsShortcutReset = 'hotkeyNext' in partial || 'hotkeyPrev' in partial;
+    const needsShortcutReset = 'hotkeyNext' in partial || 'hotkeyPrev' in partial || 'hotkeyOverlay' in partial;
 
     for (const [key, value] of Object.entries(partial) as [keyof AppSettings, AppSettings[keyof AppSettings]][]) {
       store.set(key, value as AppSettings[typeof key]);
@@ -253,6 +253,14 @@ app.whenReady().then(() => {
   createOverlay();
   setupIpc();
   setupStatusPush();
+
+  // Wire overlay toggle to shortcut manager
+  setToggleOverlay(() => {
+    if (!overlayWindow) return;
+    if (overlayWindow.isVisible()) overlayWindow.hide();
+    else overlayWindow.showInactive();
+  });
+
   registerShortcuts();
 
   if (CLIENT_ID) {

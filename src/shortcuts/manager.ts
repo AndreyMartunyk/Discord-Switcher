@@ -5,6 +5,12 @@ import { discordClient } from '../discord/client';
 const ACTIONS = ['next', 'prev'] as const;
 type Action = (typeof ACTIONS)[number];
 
+/** Injected by main.ts so the shortcut manager can toggle the overlay */
+export let toggleOverlay: (() => void) | null = null;
+export function setToggleOverlay(fn: () => void) {
+  toggleOverlay = fn;
+}
+
 async function switchChannel(direction: Action) {
   if (!discordClient.isConnected) return;
 
@@ -39,6 +45,7 @@ export function registerShortcuts() {
 
   const next = store.get('hotkeyNext');
   const prev = store.get('hotkeyPrev');
+  const overlay = store.get('hotkeyOverlay');
 
   if (next) {
     const ok = globalShortcut.register(next, () => switchChannel('next').catch(console.error));
@@ -49,13 +56,20 @@ export function registerShortcuts() {
     const ok = globalShortcut.register(prev, () => switchChannel('prev').catch(console.error));
     if (!ok) console.warn(`[shortcuts] Failed to register hotkey: ${prev}`);
   }
+
+  if (overlay) {
+    const ok = globalShortcut.register(overlay, () => toggleOverlay?.());
+    if (!ok) console.warn(`[shortcuts] Failed to register hotkey: ${overlay}`);
+  }
 }
 
 export function unregisterShortcuts() {
   const next = store.get('hotkeyNext');
   const prev = store.get('hotkeyPrev');
+  const overlay = store.get('hotkeyOverlay');
   if (next) globalShortcut.unregister(next);
   if (prev) globalShortcut.unregister(prev);
+  if (overlay) globalShortcut.unregister(overlay);
 }
 
 export function reregisterShortcuts() {

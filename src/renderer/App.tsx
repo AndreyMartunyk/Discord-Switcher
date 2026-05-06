@@ -12,8 +12,9 @@ declare global {
 
 const DEFAULT_SETTINGS: AppSettings = {
   guildId: '',
-  hotkeyNext: 'Alt+Right',
-  hotkeyPrev: 'Alt+Left',
+  hotkeyNext: 'Ctrl+Right',
+  hotkeyPrev: 'Ctrl+Left',
+  hotkeyOverlay: 'Ctrl+Down',
   channelIds: [],
   channelColors: {},
   language: 'en',
@@ -356,6 +357,12 @@ function Settings() {
             label={t.labelHotkeyPrev}
             value={settings.hotkeyPrev}
             onChange={(acc) => setSettings((s) => ({ ...s, hotkeyPrev: acc }))}
+          />
+
+          <HotkeyRecorder
+            label={t.labelHotkeyOverlay}
+            value={settings.hotkeyOverlay}
+            onChange={(acc) => setSettings((s) => ({ ...s, hotkeyOverlay: acc }))}
           />
 
           <span className="field-hint">{t.hotkeysHint}</span>

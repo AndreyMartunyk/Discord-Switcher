@@ -6,6 +6,7 @@ export interface AppSettings {
   guildId: string;
   hotkeyNext: string;
   hotkeyPrev: string;
+  hotkeyOverlay: string;
   /** Ordered list of voice channel IDs to cycle through */
   channelIds: string[];
   /** Map of channelId → hex color (e.g. "#5865f2"). Empty string = default */

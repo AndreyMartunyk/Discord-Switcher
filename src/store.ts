@@ -3,8 +3,9 @@ import type { AppSettings } from './shared/types';
 
 const defaults: AppSettings = {
   guildId: '',
-  hotkeyNext: 'Alt+Right',
-  hotkeyPrev: 'Alt+Left',
+  hotkeyNext: 'Ctrl+Right',
+  hotkeyPrev: 'Ctrl+Left',
+  hotkeyOverlay: 'Ctrl+Down',
   channelIds: [],
   channelColors: {},
   language: 'en',

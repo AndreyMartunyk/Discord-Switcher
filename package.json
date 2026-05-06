@@ -1,7 +1,7 @@
 {
   "name": "gp-discord",
   "productName": "GP Discord Switcher",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Switch Discord voice channels with a hotkey",
   "main": ".vite/build/main.js",
   "private": true,

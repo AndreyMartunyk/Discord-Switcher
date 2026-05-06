@@ -52,10 +52,10 @@ jobs:
     runs-on: windows-latest
 
     steps:
-      - name: Checkout tag
+      - name: Checkout
         uses: actions/checkout@v4
         with:
-          ref: ${{ needs.bump.outputs.new_tag }}
+          ref: main
 
       - name: Setup Node.js
         uses: actions/setup-node@v4

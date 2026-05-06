@@ -15,6 +15,7 @@ const config: ForgeConfig = {
     appBundleId: 'com.gp.discord-switcher',
     appCategoryType: 'public.app-category.utilities',
     icon: './assets/icon',
+    extraResource: ['./assets/tray-icon-32.png'],
   },
   rebuildConfig: {},
   makers: [

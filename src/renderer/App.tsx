@@ -14,7 +14,6 @@ const DEFAULT_SETTINGS: AppSettings = {
   guildId: '',
   hotkeyNext: 'Ctrl+Right',
   hotkeyPrev: 'Ctrl+Left',
-  hotkeyOverlay: 'Ctrl+Down',
   channelIds: [],
   channelColors: {},
   language: 'en',
@@ -359,12 +358,6 @@ function Settings() {
             onChange={(acc) => setSettings((s) => ({ ...s, hotkeyPrev: acc }))}
           />
 
-          <HotkeyRecorder
-            label={t.labelHotkeyOverlay}
-            value={settings.hotkeyOverlay}
-            onChange={(acc) => setSettings((s) => ({ ...s, hotkeyOverlay: acc }))}
-          />
-
           <span className="field-hint">{t.hotkeysHint}</span>
         </section>
 
@@ -436,6 +429,7 @@ function Settings() {
           <button className="btn btn-primary" onClick={handleSave}>
             {saved ? t.btnSaved : t.btnSave}
           </button>
+          <span className="version-label">v{__APP_VERSION__}</span>
         </div>
 
       </div>

@@ -34,7 +34,6 @@ export const translations = {
     sectionHotkeys: 'Hotkeys',
     labelHotkeyNext: 'Next channel',
     labelHotkeyPrev: 'Previous channel',
-    labelHotkeyOverlay: 'Toggle overlay',
     hotkeysHint: 'Hotkeys work globally — even when the app is in the background.',
 
     // Hotkey recorder
@@ -104,7 +103,6 @@ export const translations = {
     sectionHotkeys: 'Гарячі клавіші',
     labelHotkeyNext: 'Наступний канал',
     labelHotkeyPrev: 'Попередній канал',
-    labelHotkeyOverlay: 'Показати/сховати оверлей',
     hotkeysHint: 'Гарячі клавіші працюють глобально — навіть коли застосунок у фоні.',
 
     // Hotkey recorder

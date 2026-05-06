@@ -3,7 +3,7 @@ import path from 'node:path';
 import started from 'electron-squirrel-startup';
 import { store } from './store';
 import { discordClient } from './discord/client';
-import { registerShortcuts, unregisterShortcuts, reregisterShortcuts, setToggleOverlay } from './shortcuts/manager';
+import { registerShortcuts, unregisterShortcuts, reregisterShortcuts } from './shortcuts/manager';
 import type { AppSettings, OverlayPosition } from './shared/types';
 
 if (started) app.quit();
@@ -158,14 +158,25 @@ function createTray() {
 }
 
 function getTrayIcon(): Electron.NativeImage {
-  const png16 = Buffer.from(
-    'iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAABmJLR0QA/wD/AP+gvaeTAAAA' +
-    'AAAASUVORK5CYII=',
-    'base64',
+  // In production, extraResource files land in process.resourcesPath
+  // In dev, they live in the project root assets folder
+  const iconPath = app.isPackaged
+    ? path.join(process.resourcesPath, 'tray-icon-32.png')
+    : path.join(__dirname, '../../assets/tray-icon-32.png');
+
+  const img = nativeImage.createFromPath(iconPath);
+  if (!img.isEmpty()) {
+    // On macOS, template mode renders in menu-bar style (auto dark/light)
+    if (process.platform === 'darwin') img.setTemplateImage(true);
+    return img;
+  }
+
+  // Fallback: tiny transparent placeholder so app doesn't crash
+  const fallback = nativeImage.createFromBuffer(
+    Buffer.from('iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAABmJLR0QA/wD/AP+gvaeTAAAADUlEQVQ4y2NgYGBgAAAABQABXvMqGgAAAABJRU5ErkJggg==', 'base64'),
+    { width: 16, height: 16 },
   );
-  const img = nativeImage.createFromBuffer(png16, { width: 16, height: 16 });
-  img.setTemplateImage(true);
-  return img;
+  return fallback;
 }
 
 // ─── IPC Handlers ─────────────────────────────────────────────────────────────
@@ -174,7 +185,7 @@ function setupIpc() {
   ipcMain.handle('settings:get', () => store.store);
 
   ipcMain.handle('settings:save', (_e: Electron.IpcMainInvokeEvent, partial: Partial<AppSettings>) => {
-    const needsShortcutReset = 'hotkeyNext' in partial || 'hotkeyPrev' in partial || 'hotkeyOverlay' in partial;
+    const needsShortcutReset = 'hotkeyNext' in partial || 'hotkeyPrev' in partial;
 
     for (const [key, value] of Object.entries(partial) as [keyof AppSettings, AppSettings[keyof AppSettings]][]) {
       store.set(key, value as AppSettings[typeof key]);
@@ -253,13 +264,6 @@ app.whenReady().then(() => {
   createOverlay();
   setupIpc();
   setupStatusPush();
-
-  // Wire overlay toggle to shortcut manager
-  setToggleOverlay(() => {
-    if (!overlayWindow) return;
-    if (overlayWindow.isVisible()) overlayWindow.hide();
-    else overlayWindow.showInactive();
-  });
 
   registerShortcuts();
 

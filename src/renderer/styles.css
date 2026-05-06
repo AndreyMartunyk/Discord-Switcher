@@ -352,8 +352,16 @@ body {
 
 .save-bar {
   display: flex;
+  align-items: center;
   justify-content: flex-end;
+  gap: 12px;
   padding-top: 4px;
+}
+
+.version-label {
+  font-size: 11px;
+  color: var(--text-muted);
+  user-select: none;
 }
 
 /* ─── Connect row ────────────────────────────────────────────────────────── */

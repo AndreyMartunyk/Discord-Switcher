@@ -5,7 +5,6 @@ const defaults: AppSettings = {
   guildId: '',
   hotkeyNext: 'Ctrl+Right',
   hotkeyPrev: 'Ctrl+Left',
-  hotkeyOverlay: 'Ctrl+Down',
   channelIds: [],
   channelColors: {},
   language: 'en',

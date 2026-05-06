@@ -15,6 +15,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   hotkeyNext: 'Alt+Right',
   hotkeyPrev: 'Alt+Left',
   channelIds: [],
+  channelColors: {},
   language: 'en',
   overlayEnabled: true,
   overlayPosition: 'bottom-right',
@@ -253,11 +254,44 @@ function Settings() {
                     {selectedChannels.length === 0 ? (
                       <p className="empty">{t.noChannels}</p>
                     ) : (
-                      <div className="channel-list">
-                        {selectedChannels.map((ch, i) => (
-                          <div key={ch.id} className="channel-item">
+                        <div className="channel-list">
+                        {selectedChannels.map((ch, i) => {
+                          const color = settings.channelColors?.[ch.id] ?? '';
+                          return (
+                          <div key={ch.id} className="channel-item" style={color ? { borderLeft: `3px solid ${color}` } : undefined}>
                             <span className="order-num">{i + 1}</span>
                             <span className="channel-name">🔊 {ch.name}</span>
+
+                            {/* Color picker */}
+                            <label className="color-swatch-label" title={t.channelColor}>
+                              <span
+                                className="color-swatch"
+                                style={{ background: color || 'var(--bg-3)' }}
+                              />
+                              <input
+                                type="color"
+                                className="color-input-hidden"
+                                value={color || '#5865f2'}
+                                onChange={(e) => setSettings((s) => ({
+                                  ...s,
+                                  channelColors: { ...s.channelColors, [ch.id]: e.target.value },
+                                }))}
+                              />
+                            </label>
+
+                            {/* Reset color */}
+                            {color && (
+                              <button
+                                className="remove-btn"
+                                title={t.resetColor}
+                                onClick={() => setSettings((s) => {
+                                  const colors = { ...s.channelColors };
+                                  delete colors[ch.id];
+                                  return { ...s, channelColors: colors };
+                                })}
+                              >↺</button>
+                            )}
+
                             <button
                               className="btn btn-sm btn-ghost"
                               disabled={i === 0}
@@ -275,7 +309,8 @@ function Settings() {
                               onClick={() => removeChannel(ch.id)}
                             >×</button>
                           </div>
-                        ))}
+                          );
+                        })}
                       </div>
                     )}
                   </div>

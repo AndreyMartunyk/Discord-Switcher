@@ -1,5 +1,13 @@
 import React, { useState, useEffect } from 'react';
-import type { StatusUpdate } from '../shared/types';
+import type { StatusUpdate, AppSettings } from '../shared/types';
+
+/** Convert #rrggbb hex to rgba(r,g,b,alpha) string */
+function hexToRgba(hex: string, alpha: number): string {
+  const r = parseInt(hex.slice(1, 3), 16);
+  const g = parseInt(hex.slice(3, 5), 16);
+  const b = parseInt(hex.slice(5, 7), 16);
+  return `rgba(${r},${g},${b},${alpha})`;
+}
 
 declare global {
   interface Window {
@@ -9,24 +17,36 @@ declare global {
 
 export default function Overlay() {
   const [status, setStatus] = useState<StatusUpdate>({ connection: 'disconnected' });
-  const [opacity, setOpacity] = useState(0.9);
+  const [settings, setSettings] = useState<Pick<AppSettings, 'overlayOpacity' | 'channelColors'>>({
+    overlayOpacity: 0.9,
+    channelColors: {},
+  });
 
   useEffect(() => {
     window.api.getStatus().then(setStatus);
-    window.api.getSettings().then((s) => setOpacity(s.overlayOpacity ?? 0.9));
+    window.api.getSettings().then((s) => setSettings({ overlayOpacity: s.overlayOpacity, channelColors: s.channelColors ?? {} }));
 
     const unsubStatus = window.api.onStatusChange(setStatus);
-    const unsubSettings = window.api.onSettingsChange((s) => setOpacity(s.overlayOpacity ?? 0.9));
+    const unsubSettings = window.api.onSettingsChange((s) => setSettings({ overlayOpacity: s.overlayOpacity, channelColors: s.channelColors ?? {} }));
 
     return () => { unsubStatus(); unsubSettings(); };
   }, []);
 
+  const { overlayOpacity, channelColors } = settings;
   const inChannel = !!status.currentChannelId;
   const channelLabel = status.currentChannelName ?? status.currentChannelId ?? '';
 
+  const channelColor = status.currentChannelId ? (channelColors[status.currentChannelId] ?? '') : '';
+  const pillStyle = channelColor
+    ? { background: hexToRgba(channelColor, 0.85), borderColor: hexToRgba(channelColor, 0.4) }
+    : undefined;
+
   return (
-    <div className="overlay-root" style={{ opacity }}>
-      <div className={`overlay-pill ${inChannel ? 'overlay-pill--active' : 'overlay-pill--idle'}`}>
+    <div className="overlay-root" style={{ opacity: overlayOpacity }}>
+      <div
+        className={`overlay-pill ${inChannel ? 'overlay-pill--active' : 'overlay-pill--idle'}`}
+        style={pillStyle}
+      >
         {inChannel ? (
           <>
             {status.prevChannelName && (

@@ -8,6 +8,8 @@ export interface AppSettings {
   hotkeyPrev: string;
   /** Ordered list of voice channel IDs to cycle through */
   channelIds: string[];
+  /** Map of channelId → hex color (e.g. "#5865f2"). Empty string = default */
+  channelColors: Record<string, string>;
   language: Language;
   overlayEnabled: boolean;
   overlayPosition: OverlayPosition;

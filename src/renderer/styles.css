@@ -278,6 +278,39 @@ body {
 
 .channel-item .remove-btn:hover { color: var(--red); }
 
+.channel-item { border-left: 3px solid transparent; transition: border-color 0.2s; }
+
+/* ─── Color picker ───────────────────────────────────────────────────────── */
+
+.color-swatch-label {
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.color-swatch {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 2px solid rgba(255,255,255,0.15);
+  display: block;
+  transition: transform 0.15s, border-color 0.15s;
+}
+
+.color-swatch-label:hover .color-swatch {
+  transform: scale(1.2);
+  border-color: rgba(255,255,255,0.4);
+}
+
+.color-input-hidden {
+  position: absolute;
+  width: 0;
+  height: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
 /* ─── Select ─────────────────────────────────────────────────────────────── */
 
 .select {

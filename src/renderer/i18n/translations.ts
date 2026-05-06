@@ -27,6 +27,8 @@ export const translations = {
     noChannels: 'No channels added yet.',
     moveUp: 'Move up',
     moveDown: 'Move down',
+    channelColor: 'Channel color',
+    resetColor: 'Reset color',
 
     // Hotkeys section
     sectionHotkeys: 'Hotkeys',
@@ -89,6 +91,8 @@ export const translations = {
     noChannels: 'Канали ще не додано.',
     moveUp: 'Вгору',
     moveDown: 'Вниз',
+    channelColor: 'Колір каналу',
+    resetColor: 'Скинути колір',
 
     // Hotkeys section
     sectionHotkeys: 'Гарячі клавіші',

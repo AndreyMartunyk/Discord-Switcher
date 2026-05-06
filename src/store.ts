@@ -6,6 +6,7 @@ const defaults: AppSettings = {
   hotkeyNext: 'Alt+Right',
   hotkeyPrev: 'Alt+Left',
   channelIds: [],
+  channelColors: {},
   language: 'en',
   overlayEnabled: true,
   overlayPosition: 'bottom-right',

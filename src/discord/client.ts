@@ -1,5 +1,6 @@
 import RPC from 'discord-rpc';
 import type { Guild, VoiceChannel, StatusUpdate, ConnectionStatus } from '../shared/types';
+import { authStore } from '../store';
 
 type StatusListener = (status: StatusUpdate) => void;
 type ChannelNameResolver = (channelId: string) => string | undefined;
@@ -58,12 +59,7 @@ class DiscordRpcClient {
     });
 
     try {
-      await client.login({
-        clientId,
-        clientSecret,
-        scopes: ['rpc'],
-        redirectUri: 'http://localhost',
-      });
+      await this.loginWithTokenFallback(client, clientId, clientSecret);
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : String(err);
       this.emit({ connection: 'error', error: message });
@@ -146,6 +142,44 @@ class DiscordRpcClient {
     } catch (err) {
       console.warn('[discord] Could not get current channel on connect:', err);
     }
+  }
+
+  /** Try saved token first; fall back to full OAuth if expired/missing */
+  private async loginWithTokenFallback(
+    client: RPC.Client,
+    clientId: string,
+    clientSecret: string,
+  ): Promise<void> {
+    const savedToken = authStore.get('accessToken', '');
+
+    if (savedToken) {
+      try {
+        await client.login({
+          clientId,
+          accessToken: savedToken,
+          scopes: ['rpc'],       // required so discord-rpc calls AUTHENTICATE
+          redirectUri: 'http://localhost',
+        });
+        // Token still valid — done, no dialog shown to the user
+        return;
+      } catch {
+        // Token expired or invalid — clear it and do full auth below
+        authStore.delete('accessToken');
+      }
+    }
+
+    // Full OAuth flow (shows Discord authorization dialog once)
+    await client.login({
+      clientId,
+      clientSecret,
+      scopes: ['rpc'],
+      redirectUri: 'http://localhost',
+    });
+
+    // Save the fresh token for next launch
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const token: string | undefined = (client as any).accessToken;
+    if (token) authStore.set('accessToken', token);
   }
 
   async disconnect(): Promise<void> {

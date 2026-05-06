@@ -17,3 +17,9 @@ export const store = new Store<AppSettings>({
   name: 'settings',
   defaults,
 });
+
+/** Separate store for sensitive auth data (encrypted on macOS via Keychain) */
+export const authStore = new Store<{ accessToken: string }>({
+  name: 'auth',
+  encryptionKey: 'gp-discord-auth',
+});

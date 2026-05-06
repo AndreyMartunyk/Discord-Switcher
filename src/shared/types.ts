@@ -1,5 +1,7 @@
 export type Language = 'en' | 'uk';
 
+export type OverlayPosition = 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right';
+
 export interface AppSettings {
   guildId: string;
   hotkeyNext: string;
@@ -7,6 +9,9 @@ export interface AppSettings {
   /** Ordered list of voice channel IDs to cycle through */
   channelIds: string[];
   language: Language;
+  overlayEnabled: boolean;
+  overlayPosition: OverlayPosition;
+  overlayOpacity: number; // 0.1 – 1.0
 }
 
 export interface Guild {
@@ -31,6 +36,9 @@ export interface StatusUpdate {
   connection: ConnectionStatus;
   error?: string;
   currentChannelId?: string | null;
+  currentChannelName?: string | null;
+  prevChannelName?: string | null;
+  nextChannelName?: string | null;
 }
 
 export interface IpcApi {
@@ -42,4 +50,5 @@ export interface IpcApi {
   getVoiceChannels: (guildId: string) => Promise<VoiceChannel[]>;
   getStatus: () => Promise<StatusUpdate>;
   onStatusChange: (cb: (status: StatusUpdate) => void) => () => void;
+  onSettingsChange: (cb: (settings: AppSettings) => void) => () => void;
 }

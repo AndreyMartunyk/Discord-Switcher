@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import type { AppSettings, Guild, VoiceChannel, StatusUpdate, Language } from '../shared/types';
+import type { AppSettings, Guild, VoiceChannel, StatusUpdate, Language, OverlayPosition } from '../shared/types';
 import { StatusBadge } from './components/StatusBadge';
 import { HotkeyRecorder } from './components/HotkeyRecorder';
 import { LanguageProvider, useT, useLanguage } from './i18n/LanguageContext';
@@ -16,7 +16,17 @@ const DEFAULT_SETTINGS: AppSettings = {
   hotkeyPrev: 'Alt+Left',
   channelIds: [],
   language: 'en',
+  overlayEnabled: true,
+  overlayPosition: 'bottom-right',
+  overlayOpacity: 0.9,
 };
+
+const OVERLAY_POSITIONS: { value: OverlayPosition; labelKey: keyof import('../shared/types').AppSettings }[] = [
+  { value: 'top-left',     labelKey: 'overlayPosition' },
+  { value: 'top-right',    labelKey: 'overlayPosition' },
+  { value: 'bottom-left',  labelKey: 'overlayPosition' },
+  { value: 'bottom-right', labelKey: 'overlayPosition' },
+];
 
 const LANGUAGE_OPTIONS: { value: Language; label: string }[] = [
   { value: 'en', label: '🇬🇧 English' },
@@ -64,8 +74,14 @@ function Settings() {
   }, []);
 
   const loadChannels = useCallback(async (guildId: string) => {
-    try { setChannels(await window.api.getVoiceChannels(guildId)); }
-    catch { setChannels([]); }
+    try {
+      const ch = await window.api.getVoiceChannels(guildId);
+      console.log('[channels] loaded:', ch);
+      setChannels(ch);
+    } catch (err) {
+      console.error('[channels] failed:', err);
+      setChannels([]);
+    }
   }, []);
 
   const handleConnect = async () => {
@@ -288,6 +304,69 @@ function Settings() {
           />
 
           <span className="field-hint">{t.hotkeysHint}</span>
+        </section>
+
+        {/* ── Overlay ───────────────────────────────────────────── */}
+        <section className="section">
+          <div className="section-header">
+            <span className="section-title">{t.sectionOverlay}</span>
+          </div>
+
+          <div className="field">
+            <label className="toggle-row">
+              <span className="field-label">{t.labelOverlayEnabled}</span>
+              <input
+                type="checkbox"
+                className="toggle"
+                checked={settings.overlayEnabled}
+                onChange={(e) => setSettings((s) => ({ ...s, overlayEnabled: e.target.checked }))}
+              />
+            </label>
+          </div>
+
+          {settings.overlayEnabled && (
+            <>
+              <div className="field">
+                <label className="field-label">{t.labelOverlayPosition}</label>
+                <div className="position-grid">
+                  {(['top-left', 'top-right', 'bottom-left', 'bottom-right'] as OverlayPosition[]).map((pos) => {
+                    const labelMap: Record<OverlayPosition, string> = {
+                      'top-left':     t.overlayPosTopLeft,
+                      'top-right':    t.overlayPosTopRight,
+                      'bottom-left':  t.overlayPosBottomLeft,
+                      'bottom-right': t.overlayPosBottomRight,
+                    };
+                    return (
+                      <button
+                        key={pos}
+                        className={`btn btn-sm ${settings.overlayPosition === pos ? 'btn-primary' : 'btn-ghost'}`}
+                        onClick={() => setSettings((s) => ({ ...s, overlayPosition: pos }))}
+                      >
+                        {labelMap[pos]}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="field">
+                <label className="field-label">
+                  {t.labelOverlayOpacity} — {Math.round(settings.overlayOpacity * 100)}%
+                </label>
+                <input
+                  type="range"
+                  className="slider"
+                  min={0.2}
+                  max={1}
+                  step={0.05}
+                  value={settings.overlayOpacity}
+                  onChange={(e) => setSettings((s) => ({ ...s, overlayOpacity: parseFloat(e.target.value) }))}
+                />
+              </div>
+            </>
+          )}
+
+          <span className="field-hint">{t.overlayHint}</span>
         </section>
 
         {/* ── Save ──────────────────────────────────────────────── */}

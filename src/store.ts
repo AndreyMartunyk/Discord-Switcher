@@ -7,6 +7,9 @@ const defaults: AppSettings = {
   hotkeyPrev: 'Alt+Left',
   channelIds: [],
   language: 'en',
+  overlayEnabled: true,
+  overlayPosition: 'bottom-right',
+  overlayOpacity: 0.9,
 };
 
 export const store = new Store<AppSettings>({

@@ -29,6 +29,13 @@ const api = {
     ipcRenderer.on('discord:statusChange', handler);
     return () => ipcRenderer.removeListener('discord:statusChange', handler);
   },
+
+  onSettingsChange: (cb: (settings: AppSettings) => void): (() => void) => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const handler = (_: any, settings: AppSettings) => cb(settings);
+    ipcRenderer.on('settings:updated', handler);
+    return () => ipcRenderer.removeListener('settings:updated', handler);
+  },
 };
 
 contextBridge.exposeInMainWorld('api', api);

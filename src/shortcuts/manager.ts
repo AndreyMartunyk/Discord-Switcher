@@ -31,6 +31,7 @@ async function switchChannel(direction: Action) {
   if (targetId) {
     await discordClient.selectVoiceChannel(targetId);
   }
+
 }
 
 export function registerShortcuts() {

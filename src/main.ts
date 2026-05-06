@@ -1,26 +1,45 @@
-import { app, BrowserWindow, Tray, Menu, nativeImage, ipcMain, nativeTheme } from 'electron';
+import { app, BrowserWindow, Tray, Menu, nativeImage, ipcMain, nativeTheme, screen } from 'electron';
 import path from 'node:path';
 import started from 'electron-squirrel-startup';
 import { store } from './store';
 import { discordClient } from './discord/client';
 import { registerShortcuts, unregisterShortcuts, reregisterShortcuts } from './shortcuts/manager';
-import type { AppSettings } from './shared/types';
+import type { AppSettings, OverlayPosition } from './shared/types';
 
 if (started) app.quit();
 
-// Credentials baked in at build time via vite.main.config.ts define
 const CLIENT_ID: string = __DISCORD_CLIENT_ID__;
 const CLIENT_SECRET: string = __DISCORD_CLIENT_SECRET__;
 
 let mainWindow: BrowserWindow | null = null;
+let overlayWindow: BrowserWindow | null = null;
 let tray: Tray | null = null;
 
-// ─── Window ──────────────────────────────────────────────────────────────────
+// ─── Channel name resolvers (wired to store) ──────────────────────────────────
+
+/** Map channel IDs stored in settings to names via a runtime cache */
+const channelNameCache = new Map<string, string>();
+
+discordClient.resolveChannelName = (id) => channelNameCache.get(id);
+
+discordClient.getAdjacentChannelNames = (currentId) => {
+  const ids = store.get('channelIds');
+  const i = ids.indexOf(currentId);
+  if (i === -1) return { prev: null, next: null };
+  const prevId = i > 0 ? ids[i - 1] : ids[ids.length - 1];
+  const nextId = i < ids.length - 1 ? ids[i + 1] : ids[0];
+  return {
+    prev: prevId ? (channelNameCache.get(prevId) ?? null) : null,
+    next: nextId ? (channelNameCache.get(nextId) ?? null) : null,
+  };
+};
+
+// ─── Settings window ──────────────────────────────────────────────────────────
 
 function createWindow() {
   mainWindow = new BrowserWindow({
     width: 520,
-    height: 620,
+    height: 680,
     resizable: false,
     titleBarStyle: 'hiddenInset',
     backgroundColor: '#1e1f22',
@@ -39,38 +58,87 @@ function createWindow() {
     );
   }
 
-  mainWindow.on('closed', () => {
-    mainWindow = null;
-  });
+  mainWindow.on('closed', () => { mainWindow = null; });
 }
 
 function showWindow() {
-  if (!mainWindow) {
-    createWindow();
-  } else {
-    mainWindow.show();
-    mainWindow.focus();
-  }
+  if (!mainWindow) createWindow();
+  else { mainWindow.show(); mainWindow.focus(); }
+}
+
+// ─── Overlay window ───────────────────────────────────────────────────────────
+
+function getOverlayBounds(position: OverlayPosition, width = 280, height = 52): Electron.Rectangle {
+  const { workArea } = screen.getPrimaryDisplay();
+  const pad = 16;
+  const positions: Record<OverlayPosition, { x: number; y: number }> = {
+    'top-left':     { x: workArea.x + pad,                      y: workArea.y + pad },
+    'top-right':    { x: workArea.x + workArea.width - width - pad, y: workArea.y + pad },
+    'bottom-left':  { x: workArea.x + pad,                      y: workArea.y + workArea.height - height - pad },
+    'bottom-right': { x: workArea.x + workArea.width - width - pad, y: workArea.y + workArea.height - height - pad },
+  };
+  return { ...positions[position], width, height };
+}
+
+function createOverlay() {
+  const position = store.get('overlayPosition');
+  const bounds = getOverlayBounds(position);
+
+  overlayWindow = new BrowserWindow({
+    ...bounds,
+    transparent: true,
+    backgroundColor: '#00000000',
+    frame: false,
+    resizable: false,
+    skipTaskbar: true,
+    hasShadow: false,
+    focusable: false,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+    },
+  });
+
+  overlayWindow.setAlwaysOnTop(true, 'screen-saver');
+  overlayWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+  overlayWindow.setIgnoreMouseEvents(true);
+
+  const overlayUrl = MAIN_WINDOW_VITE_DEV_SERVER_URL
+    ? `${MAIN_WINDOW_VITE_DEV_SERVER_URL}?view=overlay`
+    : `file://${path.join(__dirname, `../renderer/${MAIN_WINDOW_VITE_NAME}/index.html`)}?view=overlay`;
+
+  overlayWindow.loadURL(overlayUrl);
+
+  // Start hidden — shown by setupStatusPush when Discord connects
+  overlayWindow.hide();
+
+  overlayWindow.on('closed', () => { overlayWindow = null; });
+}
+
+function updateOverlayPosition() {
+  if (!overlayWindow) return;
+  const position = store.get('overlayPosition');
+  const bounds = getOverlayBounds(position);
+  overlayWindow.setBounds(bounds);
+}
+
+function setOverlayVisible(visible: boolean) {
+  if (!overlayWindow) return;
+  if (visible) overlayWindow.showInactive();
+  else overlayWindow.hide();
 }
 
 // ─── Tray ─────────────────────────────────────────────────────────────────────
 
 function buildTrayMenu() {
-  const status = discordClient.getStatus();
-  const connected = status.connection === 'connected';
-  const channelIds = store.get('channelIds');
+  const connected = discordClient.getStatus().connection === 'connected';
+  const currentName = discordClient.getStatus().currentChannelName;
 
   return Menu.buildFromTemplate([
-    {
-      label: connected ? '● Connected to Discord' : '○ Disconnected',
-      enabled: false,
-    },
+    { label: connected ? '● Connected to Discord' : '○ Disconnected', enabled: false },
+    ...(currentName ? [{ label: `🔊 ${currentName}`, enabled: false }] : []),
     { type: 'separator' },
-    ...channelIds.map((id, i) => ({
-      label: `Channel ${i + 1}: ${id}`,
-      enabled: false,
-    })),
-    ...(channelIds.length ? [{ type: 'separator' as const }] : []),
     { label: 'Settings…', click: showWindow },
     { type: 'separator' as const },
     { label: 'Quit', click: () => app.quit() },
@@ -89,7 +157,6 @@ function createTray() {
   tray.on('double-click', showWindow);
 }
 
-/** Minimal template icon for the macOS menu bar */
 function getTrayIcon(): Electron.NativeImage {
   const png16 = Buffer.from(
     'iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAABmJLR0QA/wD/AP+gvaeTAAAA' +
@@ -114,10 +181,21 @@ function setupIpc() {
     }
 
     if (needsShortcutReset) reregisterShortcuts();
+
+    if ('overlayEnabled' in partial) setOverlayVisible(!!partial.overlayEnabled);
+    if ('overlayPosition' in partial) updateOverlayPosition();
+
+    // Rebuild channel name cache when channelIds change
+    if ('channelIds' in partial) channelNameCache.clear();
+
+    // Push updated settings to both windows so they can react immediately
+    const updatedSettings = store.store;
+    mainWindow?.webContents.send('settings:updated', updatedSettings);
+    overlayWindow?.webContents.send('settings:updated', updatedSettings);
+
     refreshTray();
   });
 
-  // Connect uses build-time credentials — no arguments needed from renderer
   ipcMain.handle('discord:connect', async () => {
     if (!CLIENT_ID) throw new Error('CLIENT_ID is not set. Rebuild the app with a valid .env file.');
     await discordClient.connect(CLIENT_ID, CLIENT_SECRET);
@@ -131,9 +209,12 @@ function setupIpc() {
 
   ipcMain.handle('discord:getGuilds', () => discordClient.getGuilds());
 
-  ipcMain.handle('discord:getVoiceChannels', (_e: Electron.IpcMainInvokeEvent, guildId: string) =>
-    discordClient.getVoiceChannels(guildId),
-  );
+  ipcMain.handle('discord:getVoiceChannels', async (_e: Electron.IpcMainInvokeEvent, guildId: string) => {
+    const channels = await discordClient.getVoiceChannels(guildId);
+    // Populate name cache
+    for (const ch of channels) channelNameCache.set(ch.id, ch.name);
+    return channels;
+  });
 
   ipcMain.handle('discord:getStatus', () => discordClient.getStatus());
 }
@@ -141,6 +222,13 @@ function setupIpc() {
 function setupStatusPush() {
   discordClient.onStatus((status) => {
     mainWindow?.webContents.send('discord:statusChange', status);
+    overlayWindow?.webContents.send('discord:statusChange', status);
+
+    // Show overlay whenever Discord is connected (and overlay is enabled)
+    if (store.get('overlayEnabled')) {
+      setOverlayVisible(status.connection === 'connected');
+    }
+
     refreshTray();
   });
 }
@@ -152,11 +240,11 @@ app.whenReady().then(() => {
 
   createTray();
   createWindow();
+  createOverlay();
   setupIpc();
   setupStatusPush();
   registerShortcuts();
 
-  // Auto-connect on every launch
   if (CLIENT_ID) {
     discordClient.connect(CLIENT_ID, CLIENT_SECRET).catch(console.error);
   }

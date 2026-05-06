@@ -45,6 +45,17 @@ export const translations = {
     sectionLanguage: 'Language',
     labelLanguage: 'Interface language',
 
+    // Overlay section
+    sectionOverlay: 'Overlay',
+    labelOverlayEnabled: 'Show overlay',
+    labelOverlayPosition: 'Position',
+    labelOverlayOpacity: 'Visibility',
+    overlayPosTopLeft: 'Top left',
+    overlayPosTopRight: 'Top right',
+    overlayPosBottomLeft: 'Bottom left',
+    overlayPosBottomRight: 'Bottom right',
+    overlayHint: 'Shows the current voice channel on screen. Works in games and fullscreen apps.',
+
     // Save
     btnSave: 'Save settings',
     btnSaved: '✓ Saved!',
@@ -95,6 +106,17 @@ export const translations = {
     // Language section
     sectionLanguage: 'Мова',
     labelLanguage: 'Мова інтерфейсу',
+
+    // Overlay section
+    sectionOverlay: 'Оверлей',
+    labelOverlayEnabled: 'Показувати оверлей',
+    labelOverlayPosition: 'Позиція',
+    labelOverlayOpacity: 'Видимість',
+    overlayPosTopLeft: 'Ліворуч вгорі',
+    overlayPosTopRight: 'Праворуч вгорі',
+    overlayPosBottomLeft: 'Ліворуч внизу',
+    overlayPosBottomRight: 'Праворуч внизу',
+    overlayHint: 'Показує поточний голосовий канал на екрані. Працює в іграх та повноекранних застосунках.',
 
     // Save
     btnSave: 'Зберегти налаштування',

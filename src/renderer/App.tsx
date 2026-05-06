@@ -17,6 +17,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   channelIds: [],
   channelColors: {},
   language: 'en',
+  launchAtStartup: false,
   overlayEnabled: true,
   overlayPosition: 'bottom-right',
   overlayOpacity: 0.9,
@@ -174,6 +175,25 @@ function Settings() {
                 </button>
               ))}
             </div>
+          </div>
+        </section>
+
+        {/* ── General ───────────────────────────────────────────── */}
+        <section className="section">
+          <div className="section-header">
+            <span className="section-title">{t.sectionGeneral}</span>
+          </div>
+          <div className="field">
+            <label className="toggle-row">
+              <span className="field-label">{t.labelLaunchAtStartup}</span>
+              <input
+                type="checkbox"
+                className="toggle"
+                checked={settings.launchAtStartup ?? false}
+                onChange={(e) => setSettings((s) => ({ ...s, launchAtStartup: e.target.checked }))}
+              />
+            </label>
+            <span className="field-hint">{t.launchAtStartupHint}</span>
           </div>
         </section>
 

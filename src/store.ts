@@ -8,6 +8,7 @@ const defaults: AppSettings = {
   channelIds: [],
   channelColors: {},
   language: 'en',
+  launchAtStartup: false,
   overlayEnabled: true,
   overlayPosition: 'bottom-right',
   overlayOpacity: 0.9,

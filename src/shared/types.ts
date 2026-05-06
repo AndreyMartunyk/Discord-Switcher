@@ -11,6 +11,7 @@ export interface AppSettings {
   /** Map of channelId → hex color (e.g. "#5865f2"). Empty string = default */
   channelColors: Record<string, string>;
   language: Language;
+  launchAtStartup: boolean;
   overlayEnabled: boolean;
   overlayPosition: OverlayPosition;
   overlayOpacity: number; // 0.1 – 1.0

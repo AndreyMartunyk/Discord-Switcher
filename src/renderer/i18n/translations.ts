@@ -43,6 +43,11 @@ export const translations = {
     hotkeyCancel: 'Cancel',
     hotkeyHint: 'Press Esc to cancel. At least one modifier key required (Ctrl / Alt / Cmd).',
 
+    // General section
+    sectionGeneral: 'General',
+    labelLaunchAtStartup: 'Launch at startup',
+    launchAtStartupHint: 'Start automatically when you log in to your computer.',
+
     // Language section
     sectionLanguage: 'Language',
     labelLanguage: 'Interface language',
@@ -106,6 +111,11 @@ export const translations = {
     hotkeyChange: 'Змінити',
     hotkeyCancel: 'Скасувати',
     hotkeyHint: 'Натисніть Esc для скасування. Потрібна хоча б одна службова клавіша (Ctrl / Alt / Cmd).',
+
+    // General section
+    sectionGeneral: 'Загальне',
+    labelLaunchAtStartup: 'Запуск при старті системи',
+    launchAtStartupHint: 'Запускати автоматично при вході в систему.',
 
     // Language section
     sectionLanguage: 'Мова',

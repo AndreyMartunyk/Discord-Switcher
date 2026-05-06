@@ -181,7 +181,7 @@ function setupIpc() {
     }
 
     if (needsShortcutReset) reregisterShortcuts();
-
+    if ('launchAtStartup' in partial) applyStartupSetting(!!partial.launchAtStartup);
     if ('overlayEnabled' in partial) setOverlayVisible(!!partial.overlayEnabled);
     if ('overlayPosition' in partial) updateOverlayPosition();
 
@@ -235,8 +235,18 @@ function setupStatusPush() {
 
 // ─── App lifecycle ────────────────────────────────────────────────────────────
 
+function applyStartupSetting(enabled: boolean) {
+  app.setLoginItemSettings({
+    openAtLogin: enabled,
+    openAsHidden: true, // start silently in tray, no window popup
+  });
+}
+
 app.whenReady().then(() => {
   nativeTheme.themeSource = 'dark';
+
+  // Sync startup setting in case it was changed while app was closed
+  applyStartupSetting(store.get('launchAtStartup'));
 
   createTray();
   createWindow();

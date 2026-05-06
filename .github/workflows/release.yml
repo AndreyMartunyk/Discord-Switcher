@@ -1,0 +1,82 @@
+name: Auto Release
+
+on:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: write
+
+jobs:
+  # ── Job 1: bump version, commit, create tag ──────────────────────────────
+  bump:
+    # Skip our own version-bump commits to prevent an infinite loop
+    if: "!startsWith(github.event.head_commit.message, 'chore: bump version')"
+    runs-on: ubuntu-latest
+    outputs:
+      new_tag: ${{ steps.bump.outputs.new_tag }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Bump patch version & push tag
+        id: bump
+        run: |
+          git config user.name  "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+
+          npm version patch --no-git-tag-version
+
+          NEW_VERSION=$(node -p "require('./package.json').version")
+          NEW_TAG="v${NEW_VERSION}"
+
+          git add package.json package-lock.json
+          git commit -m "chore: bump version ${NEW_TAG}"
+          git tag "${NEW_TAG}"
+          git push origin main --follow-tags
+
+          echo "new_tag=${NEW_TAG}" >> $GITHUB_OUTPUT
+
+  # ── Job 2: build Windows .exe and publish GitHub Release ─────────────────
+  release:
+    needs: bump
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout tag
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.bump.outputs.new_tag }}
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build
+        env:
+          DISCORD_CLIENT_ID: ${{ secrets.DISCORD_CLIENT_ID }}
+          DISCORD_CLIENT_SECRET: ${{ secrets.DISCORD_CLIENT_SECRET }}
+        run: npm run make -- --platform win32
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ needs.bump.outputs.new_tag }}
+          name: GP Discord Switcher ${{ needs.bump.outputs.new_tag }}
+          draft: false
+          prerelease: false
+          files: out/make/**/*.exe

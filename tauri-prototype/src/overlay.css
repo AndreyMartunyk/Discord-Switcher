@@ -2,20 +2,18 @@
 html, body { margin: 0; background: transparent; overflow: hidden; height: 100%;
   font-family: 'Segoe UI', system-ui, sans-serif; user-select: none; -webkit-user-select: none; }
 
-#root { height: 100vh; display: flex; box-sizing: border-box; padding: 0; }
-#root.pos-top-left     { align-items: flex-start; justify-content: flex-start; }
-#root.pos-top-right    { align-items: flex-start; justify-content: flex-end; }
-#root.pos-bottom-left  { align-items: flex-end;   justify-content: flex-start; }
-#root.pos-bottom-right { align-items: flex-end;   justify-content: flex-end; }
+/* The window hugs the card. While editing it is larger by a margin that holds the controls. */
+#root { position: relative; height: 100vh; box-sizing: border-box; }
+#root.editing { padding: var(--mv) var(--mx); }
 
 .card {
-  min-width: 180px; max-width: 320px; box-sizing: border-box;
+  width: 300px; box-sizing: border-box; transform-origin: top left;
   background: rgba(24, 25, 28, 0.88); color: #f2f3f5;
   border: 1px solid rgba(255, 255, 255, 0.08); border-left: 4px solid var(--accent, #5865f2);
   border-radius: 10px; padding: 8px 10px; box-shadow: 0 4px 18px rgba(0, 0, 0, 0.45);
-  transition: opacity 250ms ease, transform 250ms ease;
+  transition: opacity 250ms ease;
 }
-.card.hidden { opacity: 0 !important; transform: translateY(6px); pointer-events: none; }
+.card.hidden { opacity: 0 !important; }
 
 .channel { display: flex; align-items: center; gap: 6px; font-weight: 600; font-size: 14px;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -35,22 +33,22 @@ html, body { margin: 0; background: transparent; overflow: hidden; height: 100%;
 .more { font-size: 12px; color: #9ca0a6; padding-left: 32px; }
 
 /* ── Move/resize mode ─────────────────────────────────────────────────────── */
-.edit-layer { position: fixed; inset: 0; border: 2px dashed #5865f2; background: rgba(88, 101, 242, .10);
-  border-radius: 6px; cursor: move; }
-.edit-layer .handle { position: absolute; z-index: 2; }
-.edit-layer .h-n, .edit-layer .h-s { left: 12px; right: 12px; height: 10px; cursor: ns-resize; }
-.edit-layer .h-e, .edit-layer .h-w { top: 12px; bottom: 12px; width: 10px; cursor: ew-resize; }
-.edit-layer .h-n { top: -4px; } .edit-layer .h-s { bottom: -4px; }
-.edit-layer .h-e { right: -4px; } .edit-layer .h-w { left: -4px; }
-.edit-layer .h-ne, .edit-layer .h-nw, .edit-layer .h-se, .edit-layer .h-sw { width: 16px; height: 16px;
-  background: #5865f2; border-radius: 3px; }
-.edit-layer .h-ne { top: -6px; right: -6px; cursor: nesw-resize; } .edit-layer .h-sw { bottom: -6px; left: -6px; cursor: nesw-resize; }
-.edit-layer .h-nw { top: -6px; left: -6px; cursor: nwse-resize; } .edit-layer .h-se { bottom: -6px; right: -6px; cursor: nwse-resize; }
-.edit-bar { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); z-index: 3; display: flex; gap: 6px;
-  flex-wrap: wrap; justify-content: center; cursor: default; }
-.edit-bar button { font: 600 12px 'Segoe UI', system-ui, sans-serif; border: 0; border-radius: 6px; padding: 5px 10px;
+/* Sits exactly over the card (positioned from JS); the controls live in the margin around it. */
+.edit-frame { position: absolute; border: 2px dashed #5865f2; background: rgba(88, 101, 242, .10);
+  border-radius: 8px; cursor: move; box-sizing: border-box; }
+.handle { position: absolute; z-index: 2; }
+.handle.h-w, .handle.h-e { top: 10px; bottom: 10px; width: 12px; cursor: ew-resize; }
+.handle.h-w { left: -7px; } .handle.h-e { right: -7px; }
+.handle.corner { width: 14px; height: 14px; background: #5865f2; border-radius: 3px; }
+.handle.c-nw { top: -7px; left: -7px; cursor: ew-resize; } .handle.c-ne { top: -7px; right: -7px; cursor: ew-resize; }
+.handle.c-sw { bottom: -7px; left: -7px; cursor: ew-resize; } .handle.c-se { bottom: -7px; right: -7px; cursor: ew-resize; }
+
+.toolbar { position: absolute; left: 0; right: 0; height: var(--mv); z-index: 3; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 4px; cursor: default; }
+.toolbar.at-top { top: 0; } .toolbar.at-bottom { bottom: 0; }
+.toolbar .hint { font: 11px 'Segoe UI', system-ui, sans-serif; color: #dfe1ff; text-shadow: 0 1px 3px #000; white-space: nowrap; }
+.toolbar .buttons { display: flex; gap: 6px; }
+.toolbar button { font: 600 12px 'Segoe UI', system-ui, sans-serif; border: 0; border-radius: 6px; padding: 4px 10px;
   background: #383a40; color: #f2f3f5; cursor: pointer; }
-.edit-bar button.primary { background: #5865f2; }
-.edit-bar button.danger { background: #8a2b2d; }
-.edit-hint { position: absolute; top: 8px; left: 0; right: 0; text-align: center; font: 11px 'Segoe UI', system-ui, sans-serif;
-  color: #dfe1ff; text-shadow: 0 1px 3px #000; pointer-events: none; z-index: 3; }
+.toolbar button.primary { background: #5865f2; }
+.toolbar button.danger { background: #8a2b2d; }

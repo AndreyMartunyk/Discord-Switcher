@@ -55,6 +55,7 @@ fn main() {
             commands::overlay_edit_drag,
             commands::overlay_edit_resize,
             commands::js_log,
+            commands::overlay_fit,
         ])
         .setup(|app| {
             setup(app).map_err(|e| e as Box<dyn std::error::Error>)?;

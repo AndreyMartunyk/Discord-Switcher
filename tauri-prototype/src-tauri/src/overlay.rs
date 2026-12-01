@@ -1,8 +1,14 @@
 //! The always-on-top, click-through overlay window and its move/resize ("edit") mode.
 //!
+//! Model: the window *is* the card. Its width sets the zoom (width / BASE_W) and its height is
+//! reported by the page (`fit_height`) whenever the content changes, so there is never an empty
+//! area around the card. What you see while editing is what you get afterwards.
+//!
+//! While editing, the window is temporarily larger by a margin on every side. The margin holds the
+//! handles, the hint and the Save/Cancel/Reset buttons, so nothing is ever drawn over the card.
+//!
 //! The window only exists while enabled: disabling destroys the webview (freeing its memory)
-//! instead of merely hiding it. Dragging and resizing are done by the OS itself
-//! (`start_dragging` / `start_resize_dragging`), so no mouse maths runs in JavaScript.
+//! instead of merely hiding it. Dragging and resizing are done by the OS itself.
 
 use crate::geometry::{self, Rect};
 use crate::settings::{OverlaySettings, Position};
@@ -11,7 +17,7 @@ use serde::Serialize;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 use tauri::{
-    AppHandle, Emitter, Manager, Monitor, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindow,
+    AppHandle, Emitter, LogicalSize, Manager, Monitor, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindow,
     WebviewWindowBuilder, WindowEvent,
 };
 use tauri_runtime::ResizeDirection;
@@ -62,11 +68,45 @@ pub fn list_monitors(app: &AppHandle) -> Vec<MonitorInfo> {
         .collect()
 }
 
-// ── Lifecycle ────────────────────────────────────────────────────────────────
+// ── Helpers ──────────────────────────────────────────────────────────────────
 
 pub fn is_editing(app: &AppHandle) -> bool {
     app.state::<AppState>().overlay_editing.load(Ordering::SeqCst)
 }
+
+/// Editing margins in physical pixels for a monitor's scale factor.
+fn margins(scale: f64) -> (i32, i32) {
+    ((geometry::MARGIN_X * scale).round() as i32, (geometry::MARGIN_V * scale).round() as i32)
+}
+
+fn window_rect(win: &WebviewWindow) -> Option<Rect> {
+    let p = win.outer_position().ok()?;
+    let s = win.outer_size().ok()?;
+    Some(Rect { x: p.x, y: p.y, w: s.width as i32, h: s.height as i32 })
+}
+
+/// The monitor the window is mostly on (falls back to the primary one).
+fn window_monitor(app: &AppHandle, win: &WebviewWindow) -> Option<Monitor> {
+    win.current_monitor().ok().flatten().or_else(|| app.primary_monitor().ok().flatten())
+}
+
+/// The card's rectangle: the window itself, minus the editing margins while editing.
+fn card_rect(app: &AppHandle, win: &WebviewWindow, monitor: &Monitor) -> Option<Rect> {
+    let r = window_rect(win)?;
+    if is_editing(app) {
+        let (mx, mv) = margins(monitor.scale_factor());
+        Some(geometry::deflate(r, mx, mv))
+    } else {
+        Some(r)
+    }
+}
+
+fn set_window_rect(win: &WebviewWindow, r: Rect) {
+    let _ = win.set_size(PhysicalSize::new(r.w.max(1) as u32, r.h.max(1) as u32));
+    let _ = win.set_position(PhysicalPosition::new(r.x, r.y));
+}
+
+// ── Lifecycle ────────────────────────────────────────────────────────────────
 
 /// Creates/destroys/repositions the overlay to match the saved settings.
 pub fn sync(app: &AppHandle, o: &OverlaySettings) {
@@ -103,7 +143,6 @@ fn create(app: &AppHandle) -> tauri::Result<WebviewWindow> {
     let win = WebviewWindowBuilder::new(app, LABEL, WebviewUrl::App("overlay.html".into()))
         .title("GP Discord Overlay")
         .inner_size(geometry::BASE_W, geometry::BASE_H)
-        .min_inner_size(geometry::MIN_W, geometry::MIN_H)
         .transparent(true)
         .decorations(false)
         .shadow(false)
@@ -120,44 +159,61 @@ fn create(app: &AppHandle) -> tauri::Result<WebviewWindow> {
     win.set_ignore_cursor_events(true)?;
 
     let handle = app.clone();
-    win.on_window_event(move |event| {
-        match event {
-            WindowEvent::Moved(_) => {
-                schedule_snap(&handle);
-                emit_anchor(&handle, false);
-            }
-            WindowEvent::Resized(_) => emit_anchor(&handle, false),
-            _ => {}
+    win.on_window_event(move |event| match event {
+        WindowEvent::Moved(_) => {
+            schedule_snap(&handle);
+            emit_anchor(&handle, false);
         }
+        WindowEvent::Resized(_) => emit_anchor(&handle, false),
+        _ => {}
     });
     Ok(win)
 }
 
-/// Applies the saved rectangle (custom bounds, or the corner preset) to the window.
+/// Applies the saved card rectangle (custom bounds, or the corner preset) to the window.
 fn place(app: &AppHandle, win: &WebviewWindow, o: &OverlaySettings) {
     let Some(monitor) = find_monitor(app, o.monitor.as_deref()) else { return };
     let area = area_of(&monitor);
     let scale = monitor.scale_factor();
-    let rect = match o.bounds {
+    let card = match o.bounds {
         Some(b) => geometry::from_bounds(b, area, scale),
         None => geometry::preset(o.position, area, scale),
     };
-    let _ = win.set_size(PhysicalSize::new(rect.w as u32, rect.h as u32));
-    let _ = win.set_position(PhysicalPosition::new(rect.x, rect.y));
+    let rect = if is_editing(app) {
+        let (mx, mv) = margins(scale);
+        geometry::inflate(card, mx, mv)
+    } else {
+        card
+    };
+    set_window_rect(win, rect);
+}
+
+/// Called by the page whenever its content height changes (people joining/leaving, zoom).
+/// `height` is the card's height in logical pixels. The edge facing the screen edge stays put, so
+/// content grows towards the middle of the screen.
+pub fn fit_height(app: &AppHandle, height: f64) {
+    let Some(win) = app.get_webview_window(LABEL) else { return };
+    let Some(monitor) = window_monitor(app, &win) else { return };
+    let Some(cur) = window_rect(&win) else { return };
+    let scale = monitor.scale_factor();
+    let editing = is_editing(app);
+
+    let extra = if editing { 2 * margins(scale).1 } else { 0 };
+    let new_h = ((height.clamp(10.0, 4000.0) * scale).ceil() as i32) + extra;
+    if new_h == cur.h {
+        return;
+    }
+
+    let saved = app.state::<AppState>().settings.read().unwrap().overlay.position;
+    let anchor = if editing { geometry::anchor(cur, area_of(&monitor)) } else { saved };
+    let mut next = geometry::refit_height(cur, new_h, geometry::is_bottom(anchor));
+    if !editing {
+        next = geometry::clamp_into(next, area_of(&monitor), 1, 1);
+    }
+    set_window_rect(&win, next);
 }
 
 // ── Edit mode ────────────────────────────────────────────────────────────────
-
-fn current_rect(win: &WebviewWindow) -> Option<Rect> {
-    let p = win.outer_position().ok()?;
-    let s = win.outer_size().ok()?;
-    Some(Rect { x: p.x, y: p.y, w: s.width as i32, h: s.height as i32 })
-}
-
-/// The monitor the window is mostly on (falls back to the saved/primary one).
-fn window_monitor(app: &AppHandle, win: &WebviewWindow) -> Option<Monitor> {
-    win.current_monitor().ok().flatten().or_else(|| app.primary_monitor().ok().flatten())
-}
 
 pub fn start_edit(app: &AppHandle) -> Result<(), String> {
     let st = app.state::<AppState>();
@@ -180,6 +236,10 @@ pub fn start_edit(app: &AppHandle) -> Result<(), String> {
     if !was_editing {
         place(app, &win, &settings);
     }
+    let _ = win.set_min_size(Some(LogicalSize::new(
+        geometry::MIN_W + 2.0 * geometry::MARGIN_X,
+        geometry::MIN_H + 2.0 * geometry::MARGIN_V,
+    )));
     let _ = win.set_resizable(true);
     let _ = win.set_focusable(true);
     let _ = win.set_ignore_cursor_events(false);
@@ -194,39 +254,48 @@ pub fn start_edit(app: &AppHandle) -> Result<(), String> {
 /// Leaves edit mode. `save` keeps the new rectangle; otherwise the saved one is restored.
 pub fn finish_edit(app: &AppHandle, save: bool) {
     let st = app.state::<AppState>();
-    if !st.overlay_editing.swap(false, Ordering::SeqCst) {
+    if !st.overlay_editing.load(Ordering::SeqCst) {
         return;
     }
     let Some(win) = app.get_webview_window(LABEL) else {
+        st.overlay_editing.store(false, Ordering::SeqCst);
         let _ = app.emit("overlay-edit", false);
         return;
     };
 
     if save {
-        if let (Some(rect), Some(monitor)) = (current_rect(&win), window_monitor(app, &win)) {
-            let area = area_of(&monitor);
-            let snapped = geometry::clamp_into(
-                geometry::snap(rect, area, snap_px(&monitor), pad_px(&monitor)),
-                area,
-                1,
-                1,
-            );
-            let updated = {
-                let mut s = st.settings.write().unwrap();
-                s.overlay.bounds = Some(geometry::to_bounds(snapped, area));
-                s.overlay.position = geometry::anchor(snapped, area);
-                s.overlay.monitor = monitor.name().cloned();
-                s.clone()
-            };
-            if let Err(e) = updated.save(&st.settings_path) {
-                tracing::error!("could not save overlay position: {e}");
+        // Still in edit mode here, so `card_rect` strips the margins.
+        if let Some(monitor) = window_monitor(app, &win) {
+            if let Some(card) = card_rect(app, &win, &monitor) {
+                let area = area_of(&monitor);
+                let scale = monitor.scale_factor();
+                let snapped = geometry::clamp_into(
+                    geometry::snap(card, area, snap_px(scale), pad_px(scale)),
+                    area,
+                    1,
+                    1,
+                );
+                let updated = {
+                    let mut s = st.settings.write().unwrap();
+                    s.overlay.bounds = Some(geometry::to_bounds(snapped, area));
+                    s.overlay.position = geometry::anchor(snapped, area);
+                    s.overlay.monitor = monitor.name().cloned();
+                    s.clone()
+                };
+                if let Err(e) = updated.save(&st.settings_path) {
+                    tracing::error!("could not save overlay position: {e}");
+                }
+                let _ = app.emit("settings", &updated);
+                tracing::info!("overlay placement saved: {:?}", updated.overlay.bounds);
             }
-            let _ = app.emit("settings", &updated);
-            tracing::info!("overlay placement saved: {:?}", updated.overlay.bounds);
         }
     }
 
+    st.overlay_editing.store(false, Ordering::SeqCst);
+    *st.last_anchor.lock().unwrap() = None;
+
     let overlay = st.settings.read().unwrap().overlay.clone();
+    let _ = win.set_min_size(None::<LogicalSize<f64>>);
     let _ = win.set_resizable(false);
     let _ = win.set_focusable(false);
     let _ = win.set_ignore_cursor_events(true);
@@ -235,7 +304,6 @@ pub fn finish_edit(app: &AppHandle, save: bool) {
     } else {
         let _ = win.destroy();
     }
-    *st.last_anchor.lock().unwrap() = None;
     let _ = app.emit("overlay-edit", false);
     tracing::info!("overlay edit mode off (saved: {save})");
 }
@@ -271,7 +339,7 @@ pub fn reset_placement(app: &AppHandle) {
 
 pub fn nudge(app: &AppHandle, dx: i32, dy: i32) {
     let Some(win) = app.get_webview_window(LABEL) else { return };
-    if let Some(r) = current_rect(&win) {
+    if let Some(r) = window_rect(&win) {
         let _ = win.set_position(PhysicalPosition::new(r.x + dx, r.y + dy));
     }
 }
@@ -282,16 +350,11 @@ pub fn start_drag(app: &AppHandle) {
     }
 }
 
+/// Only the horizontal directions are offered: width is the zoom, height follows the content.
 pub fn start_resize(app: &AppHandle, direction: &str) {
     let dir = match direction {
-        "North" => ResizeDirection::North,
-        "South" => ResizeDirection::South,
         "East" => ResizeDirection::East,
         "West" => ResizeDirection::West,
-        "NorthEast" => ResizeDirection::NorthEast,
-        "NorthWest" => ResizeDirection::NorthWest,
-        "SouthEast" => ResizeDirection::SouthEast,
-        "SouthWest" => ResizeDirection::SouthWest,
         _ => return,
     };
     if let Some(win) = app.get_webview_window(LABEL) {
@@ -299,16 +362,16 @@ pub fn start_resize(app: &AppHandle, direction: &str) {
     }
 }
 
-fn snap_px(m: &Monitor) -> i32 {
-    (geometry::SNAP_DISTANCE * m.scale_factor()) as i32
+fn snap_px(scale: f64) -> i32 {
+    (geometry::SNAP_DISTANCE * scale) as i32
 }
-fn pad_px(m: &Monitor) -> i32 {
-    (geometry::PAD * m.scale_factor()) as i32
+fn pad_px(scale: f64) -> i32 {
+    (geometry::PAD * scale) as i32
 }
 
 /// While dragging, "moved" fires continuously. Once the window has been still for a moment,
-/// pull it onto the screen margin if it's close. The snap itself fires another "moved", but
-/// `snap` is idempotent, so the chain ends after one extra round.
+/// pull the *card* onto the screen margin if it's close. The snap itself fires another "moved",
+/// but `snap` is idempotent, so the chain ends after one extra round.
 fn schedule_snap(app: &AppHandle) {
     if !is_editing(app) {
         return;
@@ -323,23 +386,30 @@ fn schedule_snap(app: &AppHandle) {
             return;
         }
         let Some(win) = app.get_webview_window(LABEL) else { return };
-        let (Some(rect), Some(monitor)) = (current_rect(&win), window_monitor(&app, &win)) else { return };
-        let snapped = geometry::snap(rect, area_of(&monitor), snap_px(&monitor), pad_px(&monitor));
-        if snapped != rect {
-            let _ = win.set_position(PhysicalPosition::new(snapped.x, snapped.y));
+        let Some(monitor) = window_monitor(&app, &win) else { return };
+        let (Some(win_r), Some(card)) = (window_rect(&win), card_rect(&app, &win, &monitor)) else { return };
+        let scale = monitor.scale_factor();
+        let snapped = geometry::snap(card, area_of(&monitor), snap_px(scale), pad_px(scale));
+        if snapped != card {
+            let (mx, mv) = margins(scale);
+            let target = geometry::inflate(snapped, mx, mv);
+            if (target.x, target.y) != (win_r.x, win_r.y) {
+                let _ = win.set_position(PhysicalPosition::new(target.x, target.y));
+            }
         }
     });
 }
 
-/// Tells the overlay page which corner its content will be anchored to if the window were saved
-/// right now, so the preview shows exactly what saving will produce (WYSIWYG).
+/// Tells the page on which side of the card there is room for the toolbar (the side facing the
+/// middle of the screen), and which way the card will grow later.
 fn emit_anchor(app: &AppHandle, force: bool) {
     if !is_editing(app) {
         return;
     }
     let Some(win) = app.get_webview_window(LABEL) else { return };
-    let (Some(rect), Some(monitor)) = (current_rect(&win), window_monitor(app, &win)) else { return };
-    let pos = geometry::anchor(rect, area_of(&monitor));
+    let Some(monitor) = window_monitor(app, &win) else { return };
+    let Some(card) = card_rect(app, &win, &monitor) else { return };
+    let pos = geometry::anchor(card, area_of(&monitor));
 
     let st = app.state::<AppState>();
     let mut last = st.last_anchor.lock().unwrap();

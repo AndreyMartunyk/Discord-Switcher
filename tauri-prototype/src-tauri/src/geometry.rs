@@ -20,12 +20,17 @@ impl Rect {
     }
 }
 
-/// Default overlay size and margin, in logical (DPI-independent) pixels.
-pub const BASE_W: f64 = 340.0;
-pub const BASE_H: f64 = 460.0;
+/// Default overlay card size and screen margin, in logical (DPI-independent) pixels.
+/// The window hugs the card: its width is the zoom (width / BASE_W) and its height follows the
+/// content, so BASE_H is only the guess used before the page has reported the real height.
+pub const BASE_W: f64 = 300.0;
+pub const BASE_H: f64 = 200.0;
 pub const PAD: f64 = 16.0;
-pub const MIN_W: f64 = 180.0;
-pub const MIN_H: f64 = 90.0;
+pub const MIN_W: f64 = 200.0;
+pub const MIN_H: f64 = 40.0;
+/// Extra room around the card while editing, for the handles, the hint and the buttons.
+pub const MARGIN_X: f64 = 14.0;
+pub const MARGIN_V: f64 = 48.0;
 /// How close (logical px) to an edge a drag must end for it to snap.
 pub const SNAP_DISTANCE: f64 = 18.0;
 
@@ -73,6 +78,25 @@ pub fn from_bounds(b: Bounds, area: Rect, scale: f64) -> Rect {
         h: (b.h * area.h as f64).round() as i32,
     };
     clamp_into(r, area, (MIN_W * scale) as i32, (MIN_H * scale) as i32)
+}
+
+/// Grows `r` by the editing margins on every side (and the inverse below).
+pub fn inflate(r: Rect, mx: i32, mv: i32) -> Rect {
+    Rect { x: r.x - mx, y: r.y - mv, w: r.w + 2 * mx, h: r.h + 2 * mv }
+}
+
+pub fn deflate(r: Rect, mx: i32, mv: i32) -> Rect {
+    Rect { x: r.x + mx, y: r.y + mv, w: (r.w - 2 * mx).max(1), h: (r.h - 2 * mv).max(1) }
+}
+
+/// The window after the content height changed to `new_h`: the edge facing the screen edge stays
+/// where it is (bottom for bottom anchors, so growth goes upwards), width is untouched.
+pub fn refit_height(cur: Rect, new_h: i32, keep_bottom: bool) -> Rect {
+    Rect { y: if keep_bottom { cur.bottom() - new_h } else { cur.y }, h: new_h, ..cur }
+}
+
+pub fn is_bottom(p: Position) -> bool {
+    matches!(p, Position::BottomLeft | Position::BottomRight)
 }
 
 /// Which corner of the screen the rectangle is closest to; the content is anchored there so it
@@ -127,7 +151,7 @@ mod tests {
     #[test]
     fn presets_scale_with_dpi() {
         let r = preset(Position::TopLeft, AREA, 1.5);
-        assert_eq!((r.w, r.h, r.x), (510, 690, 24));
+        assert_eq!((r.w, r.h, r.x), (450, 300, 24));
     }
 
     #[test]
@@ -139,7 +163,7 @@ mod tests {
 
     #[test]
     fn bounds_roundtrip_on_a_secondary_monitor() {
-        let r = Rect { x: 1920 + 400, y: 300, w: 510, h: 690 };
+        let r = Rect { x: 1920 + 400, y: 300, w: 450, h: 300 };
         let back = from_bounds(to_bounds(r, AREA_2), AREA_2, 1.0);
         assert_eq!(back, r);
     }
@@ -188,6 +212,43 @@ mod tests {
         let r = Rect { x: 22, y: 1030 - 300, w: 300, h: 300 };
         let once = snap(r, AREA, 18, 16);
         assert_eq!(snap(once, AREA, 18, 16), once, "otherwise the debounced snap would loop");
+    }
+
+    #[test]
+    fn inflate_and_deflate_are_inverses() {
+        let r = Rect { x: 100, y: 200, w: 450, h: 300 };
+        assert_eq!(deflate(inflate(r, 28, 96), 28, 96), r);
+        assert_eq!(inflate(r, 28, 96), Rect { x: 72, y: 104, w: 506, h: 492 });
+    }
+
+    #[test]
+    fn deflate_never_goes_to_zero() {
+        let tiny = Rect { x: 0, y: 0, w: 10, h: 10 };
+        let d = deflate(tiny, 28, 96);
+        assert!(d.w >= 1 && d.h >= 1);
+    }
+
+    #[test]
+    fn content_growth_keeps_the_anchored_edge() {
+        let win = Rect { x: 50, y: 400, w: 300, h: 200 };
+        let down = refit_height(win, 260, false);
+        assert_eq!((down.y, down.bottom()), (400, 660), "top anchored: grows downwards");
+        let up = refit_height(win, 260, true);
+        assert_eq!((up.y, up.bottom()), (340, 600), "bottom anchored: grows upwards");
+        assert_eq!((up.x, up.w), (50, 300), "width never changes");
+    }
+
+    #[test]
+    fn growth_and_shrink_roundtrip_for_bottom_anchor() {
+        let win = Rect { x: 0, y: 700, w: 300, h: 200 };
+        let grown = refit_height(win, 320, true);
+        assert_eq!(refit_height(grown, 200, true), win);
+    }
+
+    #[test]
+    fn bottom_anchors() {
+        assert!(is_bottom(Position::BottomLeft) && is_bottom(Position::BottomRight));
+        assert!(!is_bottom(Position::TopLeft) && !is_bottom(Position::TopRight));
     }
 
     #[test]

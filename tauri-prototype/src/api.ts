@@ -16,6 +16,7 @@ export const api = {
   overlayEditReset: () => invoke<void>('overlay_edit_reset'),
   overlayNudge: (dx: number, dy: number) => invoke<void>('overlay_edit_nudge', { dx, dy }),
   overlayDrag: () => invoke<void>('overlay_edit_drag'),
+  overlayFit: (height: number) => invoke<void>('overlay_fit', { height }),
   overlayResize: (direction: string) => invoke<void>('overlay_edit_resize', { direction }),
   setHotkeysPaused: (paused: boolean) => invoke<void>('set_hotkeys_paused', { paused }),
 };

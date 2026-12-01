@@ -23,8 +23,11 @@ let visibleUntil = 0;
 
 const root = document.getElementById('root') as HTMLElement;
 
-/** Natural width of the overlay card's layout box; the window width relative to it is the zoom. */
-const BASE_W = 340;
+/** Natural width of the card. The width of the box relative to it is the zoom. */
+const BASE_W = 300;
+/** Room around the card while editing (must match geometry.rs). */
+const MARGIN_X = 14;
+const MARGIN_V = 48;
 
 /** What the overlay shows while it is being positioned, so it can be placed even outside voice. */
 const DEMO: Snapshot = {
@@ -38,26 +41,6 @@ const DEMO: Snapshot = {
   ],
   speaking: ['1'],
 };
-
-const ORIGIN: Record<string, string> = {
-  'top-left': 'top left', 'top-right': 'top right', 'bottom-left': 'bottom left', 'bottom-right': 'bottom right',
-};
-
-const HANDLES: [string, string][] = [
-  ['n', 'North'], ['s', 'South'], ['e', 'East'], ['w', 'West'],
-  ['ne', 'NorthEast'], ['nw', 'NorthWest'], ['se', 'SouthEast'], ['sw', 'SouthWest'],
-];
-
-function editLayerHtml(): string {
-  return `<div class="edit-layer" data-drag>
-    ${HANDLES.map(([c, d]) => `<div class="handle h-${c}" data-resize="${d}"></div>`).join('')}
-    <div class="edit-hint">Drag to move · edges/corners to resize · arrows nudge (Shift = ×10)</div>
-    <div class="edit-bar">
-      <button class="primary" data-edit="save">Save</button>
-      <button data-edit="cancel">Cancel</button>
-      <button class="danger" data-edit="reset">Reset</button>
-    </div></div>`;
-}
 
 function esc(s: string): string {
   return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
@@ -84,6 +67,26 @@ function isActivity(prev: Snapshot | null, next: Snapshot): boolean {
   });
 }
 
+/** Frame, handles and toolbar for edit mode, positioned around the card (never over its text). */
+function editLayerHtml(zoom: number, cardH: number): string {
+  const w = BASE_W * zoom;
+  // The toolbar goes on the side that has room: the one facing the middle of the screen.
+  const bottom = !editAnchor || editAnchor.startsWith('top');
+  return `<div class="edit-frame" data-drag style="left:${MARGIN_X}px;top:${MARGIN_V}px;width:${w}px;height:${cardH}px">
+      <div class="handle h-w" data-resize="West"></div><div class="handle h-e" data-resize="East"></div>
+      <div class="handle corner c-nw" data-resize="West"></div><div class="handle corner c-ne" data-resize="East"></div>
+      <div class="handle corner c-sw" data-resize="West"></div><div class="handle corner c-se" data-resize="East"></div>
+    </div>
+    <div class="toolbar ${bottom ? 'at-bottom' : 'at-top'}">
+      <div class="hint">Drag to move · sides to resize · ↑↓←→ nudge</div>
+      <div class="buttons">
+        <button class="primary" data-edit="save">Save</button>
+        <button data-edit="cancel">Cancel</button>
+        <button class="danger" data-edit="reset">Reset</button>
+      </div>
+    </div>`;
+}
+
 function shouldShow(): boolean {
   if (!settings || !snapshot) return false;
   if (editing) return true;
@@ -98,8 +101,9 @@ function shouldShow(): boolean {
 function render(): void {
   if (!settings || !snapshot) return;
   const o = settings.overlay;
-  const position: Position = editing && editAnchor ? editAnchor : o.position;
-  root.className = `pos-${position}`;
+  root.className = editing ? 'editing' : '';
+  root.style.setProperty('--mx', `${MARGIN_X}px`);
+  root.style.setProperty('--mv', `${MARGIN_V}px`);
 
   const view = editing ? DEMO : snapshot;
   const ch = view.channel;
@@ -125,10 +129,24 @@ function render(): void {
     html += `<div class="channel idle">${SPEAKER_ICON}<span>Not in voice</span></div>`;
   }
 
-  const zoom = Math.max(0.3, window.innerWidth / BASE_W);
-  root.innerHTML =
-    `<div class="card${visible ? '' : ' hidden'}" style="opacity:${o.opacity};transform:scale(${zoom});transform-origin:${ORIGIN[position]};${color ? `--accent:${color}` : ''}">${html}</div>` +
-    (editing ? editLayerHtml() : '');
+  // The window is exactly the card (plus the editing margin): width sets the zoom.
+  const boxWidth = window.innerWidth - (editing ? 2 * MARGIN_X : 0);
+  const zoom = Math.max(0.3, boxWidth / BASE_W);
+  root.innerHTML = `<div class="card${visible ? '' : ' hidden'}" style="opacity:${o.opacity};transform:scale(${zoom});${color ? `--accent:${color}` : ''}">${html}</div>`;
+
+  // `offsetHeight` is the unscaled layout height; the visible height is that times the zoom.
+  const card = root.querySelector<HTMLElement>('.card')!;
+  const cardH = Math.ceil(card.offsetHeight * zoom);
+  if (editing) root.insertAdjacentHTML('beforeend', editLayerHtml(zoom, cardH));
+  reportFit(cardH);
+}
+
+let lastFit = -1;
+/** Tells the backend how tall the card is, so the window can hug it (no empty area around it). */
+function reportFit(cardH: number): void {
+  if (Math.abs(cardH - lastFit) < 0.5) return;
+  lastFit = cardH;
+  void api.overlayFit(cardH);
 }
 
 function scheduleHide(): void {
@@ -150,6 +168,7 @@ function onSnapshot(next: Snapshot): void {
 
 function setEditing(active: boolean): void {
   editing = active;
+  lastFit = -1; // the window size changes with the margins: always re-report
   if (!active) editAnchor = null;
   jsLog('info', `[overlay] edit mode ${active ? 'on' : 'off'}`);
   render();

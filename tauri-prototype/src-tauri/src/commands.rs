@@ -174,3 +174,8 @@ pub fn js_log(level: String, msg: String) {
         _ => tracing::info!(target: "ui", "{msg}"),
     }
 }
+
+#[tauri::command]
+pub fn overlay_fit(app: AppHandle, height: f64) {
+    overlay::fit_height(&app, height);
+}

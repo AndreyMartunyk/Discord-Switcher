@@ -1,0 +1,33 @@
+use crate::settings::Settings;
+use discord_ipc::SessionHandle;
+use serde::Serialize;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, AtomicU64};
+use std::sync::{Mutex, RwLock};
+use std::time::Instant;
+use tauri::menu::MenuItem;
+use tauri::Wry;
+
+#[derive(Debug, Clone, Serialize)]
+pub struct HotkeyReport {
+    pub accelerator: String,
+    pub ok: bool,
+    pub error: Option<String>,
+}
+
+pub struct AppState {
+    pub settings: RwLock<Settings>,
+    pub settings_path: PathBuf,
+    pub log_dir: PathBuf,
+    pub session: SessionHandle,
+    pub client_id_configured: bool,
+    pub hotkey_reports: Mutex<Vec<HotkeyReport>>,
+    /// Channel we just asked Discord to switch to. Lets rapid repeated key presses chain
+    /// (A→B→C) instead of all computing "next" from the stale current channel.
+    pub intended: Mutex<Option<(String, Instant)>>,
+    pub tray_status: Mutex<Option<MenuItem<Wry>>>,
+    /// True while the overlay is in move/resize mode.
+    pub overlay_editing: AtomicBool,
+    /// Debounce counter for snap-to-edge after dragging.
+    pub snap_generation: AtomicU64,
+}

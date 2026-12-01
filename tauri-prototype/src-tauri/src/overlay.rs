@@ -94,6 +94,8 @@ pub fn sync(app: &AppHandle, o: &OverlaySettings) {
         },
     };
     place(app, &win, o);
+    // Never leave the overlay swallowing clicks outside edit mode.
+    let _ = win.set_ignore_cursor_events(true);
     let _ = win.show();
 }
 
@@ -110,6 +112,8 @@ fn create(app: &AppHandle) -> tauri::Result<WebviewWindow> {
         .skip_taskbar(true)
         .focused(false)
         .focusable(false)
+        // The edit-mode buttons must react to the very first click, even on an inactive window.
+        .accept_first_mouse(true)
         .visible(false)
         .build()?;
     // Clicks and hovers go to whatever is underneath.
@@ -117,8 +121,13 @@ fn create(app: &AppHandle) -> tauri::Result<WebviewWindow> {
 
     let handle = app.clone();
     win.on_window_event(move |event| {
-        if matches!(event, WindowEvent::Moved(_)) {
-            schedule_snap(&handle);
+        match event {
+            WindowEvent::Moved(_) => {
+                schedule_snap(&handle);
+                emit_anchor(&handle, false);
+            }
+            WindowEvent::Resized(_) => emit_anchor(&handle, false),
+            _ => {}
         }
     });
     Ok(win)
@@ -152,23 +161,33 @@ fn window_monitor(app: &AppHandle, win: &WebviewWindow) -> Option<Monitor> {
 
 pub fn start_edit(app: &AppHandle) -> Result<(), String> {
     let st = app.state::<AppState>();
-    if st.overlay_editing.swap(true, Ordering::SeqCst) {
-        return Ok(()); // already editing
-    }
+    let was_editing = st.overlay_editing.swap(true, Ordering::SeqCst);
     let settings = st.settings.read().unwrap().overlay.clone();
 
     let win = match app.get_webview_window(LABEL) {
         Some(w) => w,
-        None => create(app).map_err(|e| e.to_string())?,
+        None => match create(app) {
+            Ok(w) => w,
+            Err(e) => {
+                // Don't leave the flag stuck on, or the button would never work again.
+                st.overlay_editing.store(false, Ordering::SeqCst);
+                return Err(e.to_string());
+            }
+        },
     };
-    place(app, &win, &settings);
+    // Idempotent on purpose: if a previous session left things half-way, pressing the button again
+    // simply puts the window (back) into edit mode.
+    if !was_editing {
+        place(app, &win, &settings);
+    }
     let _ = win.set_resizable(true);
     let _ = win.set_focusable(true);
     let _ = win.set_ignore_cursor_events(false);
     let _ = win.show();
     let _ = win.set_focus();
     let _ = app.emit("overlay-edit", true);
-    tracing::info!("overlay edit mode on");
+    emit_anchor(app, true);
+    tracing::info!("overlay edit mode on (was already on: {was_editing})");
     Ok(())
 }
 
@@ -216,6 +235,7 @@ pub fn finish_edit(app: &AppHandle, save: bool) {
     } else {
         let _ = win.destroy();
     }
+    *st.last_anchor.lock().unwrap() = None;
     let _ = app.emit("overlay-edit", false);
     tracing::info!("overlay edit mode off (saved: {save})");
 }
@@ -243,6 +263,9 @@ pub fn reset_placement(app: &AppHandle) {
     let _ = app.emit("settings", &updated);
     if let Some(win) = app.get_webview_window(LABEL) {
         place(app, &win, &updated.overlay);
+    }
+    if is_editing(app) {
+        emit_anchor(app, true);
     }
 }
 
@@ -306,4 +329,22 @@ fn schedule_snap(app: &AppHandle) {
             let _ = win.set_position(PhysicalPosition::new(snapped.x, snapped.y));
         }
     });
+}
+
+/// Tells the overlay page which corner its content will be anchored to if the window were saved
+/// right now, so the preview shows exactly what saving will produce (WYSIWYG).
+fn emit_anchor(app: &AppHandle, force: bool) {
+    if !is_editing(app) {
+        return;
+    }
+    let Some(win) = app.get_webview_window(LABEL) else { return };
+    let (Some(rect), Some(monitor)) = (current_rect(&win), window_monitor(app, &win)) else { return };
+    let pos = geometry::anchor(rect, area_of(&monitor));
+
+    let st = app.state::<AppState>();
+    let mut last = st.last_anchor.lock().unwrap();
+    if force || *last != Some(pos) {
+        *last = Some(pos);
+        let _ = app.emit("overlay-anchor", pos);
+    }
 }

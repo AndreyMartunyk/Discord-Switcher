@@ -1,6 +1,8 @@
 import './overlay.css';
-import { api, events } from './api';
-import type { Participant, Settings, Snapshot } from './types';
+import { api, events, installErrorLogging, jsLog } from './api';
+import type { Participant, Position, Settings, Snapshot } from './types';
+
+installErrorLogging('overlay');
 
 const SPEAKER_ICON =
   '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02z"/></svg>';
@@ -12,6 +14,8 @@ const DEAF =
 
 let snapshot: Snapshot | null = null;
 let editing = false;
+/** While editing: the corner the content will be anchored to if saved right now (from the backend). */
+let editAnchor: Position | null = null;
 let settings: Settings | null = null;
 let hideTimer: number | undefined;
 /** Until when (ms epoch) the "on-activity" mode keeps the card visible. */
@@ -94,7 +98,8 @@ function shouldShow(): boolean {
 function render(): void {
   if (!settings || !snapshot) return;
   const o = settings.overlay;
-  root.className = `pos-${o.position}`;
+  const position: Position = editing && editAnchor ? editAnchor : o.position;
+  root.className = `pos-${position}`;
 
   const view = editing ? DEMO : snapshot;
   const ch = view.channel;
@@ -122,7 +127,7 @@ function render(): void {
 
   const zoom = Math.max(0.3, window.innerWidth / BASE_W);
   root.innerHTML =
-    `<div class="card${visible ? '' : ' hidden'}" style="opacity:${o.opacity};transform:scale(${zoom});transform-origin:${ORIGIN[o.position]};${color ? `--accent:${color}` : ''}">${html}</div>` +
+    `<div class="card${visible ? '' : ' hidden'}" style="opacity:${o.opacity};transform:scale(${zoom});transform-origin:${ORIGIN[position]};${color ? `--accent:${color}` : ''}">${html}</div>` +
     (editing ? editLayerHtml() : '');
 }
 
@@ -145,6 +150,8 @@ function onSnapshot(next: Snapshot): void {
 
 function setEditing(active: boolean): void {
   editing = active;
+  if (!active) editAnchor = null;
+  jsLog('info', `[overlay] edit mode ${active ? 'on' : 'off'}`);
   render();
   scheduleHide();
 }
@@ -194,6 +201,10 @@ async function main(): Promise<void> {
 
   await events.onSnapshot(onSnapshot);
   await events.onOverlayEdit(setEditing);
+  await events.onOverlayAnchor((p) => {
+    editAnchor = p;
+    render();
+  });
   await events.onSettings((s) => {
     settings = s;
     render();

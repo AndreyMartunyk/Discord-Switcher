@@ -31,6 +31,9 @@ fn main() {
     let app = tauri::Builder::default()
         // A second launch (e.g. autostart + manual start) must not create a second process:
         // it would fight over the global shortcuts and the Discord connection.
+        .on_page_load(|webview, payload| {
+            tracing::debug!("page {:?} in '{}': {}", payload.event(), webview.label(), payload.url());
+        })
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| windows::show_main(app)))
         .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, Some(vec!["--hidden"])))
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
@@ -51,6 +54,7 @@ fn main() {
             commands::overlay_edit_nudge,
             commands::overlay_edit_drag,
             commands::overlay_edit_resize,
+            commands::js_log,
         ])
         .setup(|app| {
             setup(app).map_err(|e| e as Box<dyn std::error::Error>)?;
@@ -59,12 +63,19 @@ fn main() {
         .build(tauri::generate_context!())
         .expect("failed to build the application");
 
-    app.run(|_app, event| {
+    app.run(|app, event| match event {
         // The app lives in the tray: closing the last window must not exit it.
-        if let RunEvent::ExitRequested { api, code, .. } = event {
+        RunEvent::ExitRequested { api, code, .. } => {
             if code.is_none() {
                 api.prevent_exit();
             }
+        }
+        // macOS: clicking the Dock icon. The (invisible) overlay counts as a visible window, so the
+        // OS would do nothing by itself; always bring up the settings window.
+        #[cfg(target_os = "macos")]
+        RunEvent::Reopen { .. } => windows::show_main(app),
+        _ => {
+            let _ = app;
         }
     });
 }
@@ -104,6 +115,7 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error + Send + 
         tray_status: Mutex::new(None),
         overlay_editing: Default::default(),
         snap_generation: Default::default(),
+        last_anchor: Mutex::new(None),
     });
 
     tray::create(&handle)?;

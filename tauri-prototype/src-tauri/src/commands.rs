@@ -163,3 +163,14 @@ pub fn overlay_edit_drag(app: AppHandle) {
 pub fn overlay_edit_resize(app: AppHandle, direction: String) {
     overlay::start_resize(&app, &direction);
 }
+
+/// Lets the web pages write into the same log file (UI errors, key UI events).
+#[tauri::command]
+pub fn js_log(level: String, msg: String) {
+    let msg: String = msg.chars().take(500).collect();
+    match level.as_str() {
+        "error" => tracing::error!(target: "ui", "{msg}"),
+        "warn" => tracing::warn!(target: "ui", "{msg}"),
+        _ => tracing::info!(target: "ui", "{msg}"),
+    }
+}

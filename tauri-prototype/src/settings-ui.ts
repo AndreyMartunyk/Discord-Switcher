@@ -1,10 +1,11 @@
 import './settings.css';
-import { api, events } from './api';
+import { api, events, installErrorLogging, jsLog } from './api';
 import { recordAccelerator } from './accelerator';
 import type {
   Action, AppStateDto, GuildInfo, HotkeyReport, MonitorInfo, Position, Settings, Snapshot, Visibility, VoiceChannelInfo,
 } from './types';
 
+installErrorLogging('settings');
 const app = document.getElementById('app') as HTMLElement;
 
 let info: Pick<AppStateDto, 'version' | 'log_dir' | 'client_id_configured'>;
@@ -253,16 +254,17 @@ app.addEventListener('click', async (ev) => {
     case 'reset-color': delete draft.channel_colors[id]; touch(); break;
     case 'go': await api.switchChannel(id); break;
     case 'edit-overlay':
+      jsLog('info', `[settings] 'Move & resize' clicked (dirty=${dirty}, editing=${overlayEditing})`);
       // The on-screen editor works on the saved settings, so persist pending changes first.
       try {
         if (dirty) { reports = await api.saveSettings(draft); dirty = false; }
         await api.overlayEditStart();
-      } catch (e) { toast = String(e); }
+      } catch (e) { toast = String(e); jsLog('error', `[settings] could not start edit mode: ${e}`); }
       render();
       break;
     case 'reset-overlay':
-      draft.overlay.bounds = null; draft.overlay.monitor = null;
-      touch();
+      // Applied right away (no extra Save): the backend resets the saved placement and tells us.
+      await api.overlayEditReset();
       break;
     case 'load-log': logText = await api.readLogTail(120); render(); break;
     case 'hide-log': logText = ''; render(); break;
@@ -337,9 +339,21 @@ async function main(): Promise<void> {
     if (recording === null) render();
   });
   await events.onOverlayEdit(async (active) => {
+    jsLog('info', `[settings] overlay-edit event: ${active}`);
     overlayEditing = active;
     if (active) monitors = await api.listMonitors().catch(() => monitors);
     if (recording === null) render();
+  });
+  // Self-healing: if an event was ever missed, the "Editing on screen…" state would stick. Whenever
+  // this window gets focus again, ask the backend for the truth.
+  window.addEventListener('focus', () => {
+    api.getState().then((st) => {
+      if (st.overlay_editing !== overlayEditing) {
+        jsLog('warn', `[settings] edit state out of sync (ui=${overlayEditing}, backend=${st.overlay_editing}); fixed`);
+        overlayEditing = st.overlay_editing;
+        if (recording === null) render();
+      }
+    }).catch(() => undefined);
   });
   await events.onHotkeys((r) => { reports = r; if (recording === null) render(); });
   await events.onNotice((n) => {

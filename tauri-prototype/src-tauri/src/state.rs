@@ -1,4 +1,4 @@
-use crate::settings::Settings;
+use crate::settings::{Position, Settings};
 use discord_ipc::SessionHandle;
 use serde::Serialize;
 use std::path::PathBuf;
@@ -28,6 +28,8 @@ pub struct AppState {
     pub tray_status: Mutex<Option<MenuItem<Wry>>>,
     /// True while the overlay is in move/resize mode.
     pub overlay_editing: AtomicBool,
+    /// Last anchor corner sent to the overlay while editing (to avoid event spam).
+    pub last_anchor: Mutex<Option<Position>>,
     /// Debounce counter for snap-to-edge after dragging.
     pub snap_generation: AtomicU64,
 }

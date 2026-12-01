@@ -49,6 +49,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       new_tag: ${{ steps.bump.outputs.new_tag }}
+      new_sha: ${{ steps.bump.outputs.new_sha }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -75,9 +76,11 @@ jobs:
           git add "$CARGO" tauri-prototype/Cargo.lock tauri-prototype/package.json
           git commit -m "chore: bump version ${NEW_TAG}"
           git tag "${NEW_TAG}"
-          git push origin HEAD:main --follow-tags
+          # --follow-tags only pushes annotated tags, so push the (lightweight) tag explicitly.
+          git push origin HEAD:main "refs/tags/${NEW_TAG}"
 
           echo "new_tag=${NEW_TAG}" >> "$GITHUB_OUTPUT"
+          echo "new_sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
   # ── 3. Build the installer and publish the release ─────────────────────────
   release:
@@ -89,7 +92,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ needs.bump.outputs.new_tag }}
+          ref: ${{ needs.bump.outputs.new_sha }}
 
       - uses: actions/setup-node@v4
         with:

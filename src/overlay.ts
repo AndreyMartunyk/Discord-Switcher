@@ -137,7 +137,7 @@ function render(): void {
 
   // The window is exactly the card (plus the editing margin). The card is as wide/high as its
   // content; `zoom` scales it. `offsetWidth/Height` are the unscaled layout sizes.
-  root.innerHTML = `<div class="card${visible ? '' : ' hidden'}" style="opacity:${o.opacity};transform:scale(${zoom});${color ? `--accent:${color}` : ''}">${html}</div>`;
+  root.innerHTML = `<div class="card${visible ? '' : ' hidden'}" style="opacity:${o.opacity};transform:scale(${zoom});${color ? `--stripe:${color}` : ''}">${html}</div>`;
   const card = root.querySelector<HTMLElement>('.card')!;
   naturalW = Math.max(1, card.offsetWidth);
   const w = Math.ceil(card.offsetWidth * zoom);

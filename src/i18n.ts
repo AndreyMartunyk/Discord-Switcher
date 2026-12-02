@@ -13,7 +13,6 @@ const en = {
   languageLabel: 'Interface language',
 
   // Discord status
-  sectionDiscord: 'Discord',
   statusConnected: 'Connected',
   statusWaiting: 'Waiting for Discord…',
   statusConnecting: 'Connecting…',
@@ -23,6 +22,9 @@ const en = {
   errorRetrying: 'Retrying automatically.',
   waitHint: 'Start Discord — the app connects by itself, nothing to click.',
   noClientId: 'This build has no Discord application ID (DISCORD_CLIENT_ID missing at build time).',
+
+  // Tabs (the others reuse the section names)
+  tabApp: 'App',
 
   // Channels
   sectionChannels: 'Channels',
@@ -38,7 +40,7 @@ const en = {
   switchNow: 'Switch now',
 
   // Shortcuts
-  sectionShortcuts: 'Shortcuts',
+  sectionShortcuts: 'Hotkeys',
   pressKeys: 'Press keys… (Esc cancels)',
   notSet: 'not set',
   actNext: 'Next channel',
@@ -123,7 +125,6 @@ const uk: Record<Key, string> = {
   sectionLanguage: 'Мова',
   languageLabel: 'Мова інтерфейсу',
 
-  sectionDiscord: 'Discord',
   statusConnected: 'Підключено',
   statusWaiting: 'Очікування Discord…',
   statusConnecting: 'Підключення…',
@@ -133,6 +134,8 @@ const uk: Record<Key, string> = {
   errorRetrying: 'Повторюю спробу автоматично.',
   waitHint: 'Запустіть Discord — застосунок підключиться сам, натискати нічого не треба.',
   noClientId: 'У цій збірці немає ідентифікатора застосунку Discord (під час збірки бракувало DISCORD_CLIENT_ID).',
+
+  tabApp: 'Застосунок',
 
   sectionChannels: 'Канали',
   connectToPick: 'Підключіться до Discord, щоб обрати канали.',

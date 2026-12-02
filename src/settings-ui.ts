@@ -18,6 +18,10 @@ let channels: VoiceChannelInfo[] = [];
 let monitors: MonitorInfo[] = [];
 let overlayEditing = false;
 let updateStatus: UpdateStatus = { kind: 'idle' };
+
+/** Settings are grouped by how often they are needed; the first tab is what you use every day. */
+type Tab = 'channels' | 'hotkeys' | 'overlay' | 'app';
+let tab: Tab = 'channels';
 let dirty = false;
 let recording: number | null = null;
 let recordHint = '';
@@ -63,7 +67,7 @@ function sectionLanguage(): string {
 
 function sectionStatus(): string {
   const l = snapshot.link;
-  return `<section><h2>${T('sectionDiscord')}</h2>
+  return `<section class="status">
     <div class="row"><span>${linkPill()}</span>
       ${snapshot.channel ? `<span class="hint">${T('inChannel', { name: snapshot.channel.name ?? snapshot.channel.id, count: membersText(snapshot.participants.length) })}</span>` : ''}</div>
     ${l.kind === 'error' ? `<div class="err">${esc(l.message)}</div><div class="hint">${T('errorRetrying')}</div>` : ''}
@@ -74,11 +78,11 @@ function sectionStatus(): string {
 
 function sectionChannels(): string {
   if (!isReady()) {
-    return `<section><h2>${T('sectionChannels')}</h2><div class="hint">${T(draft.channel_ids.length ? 'connectToPickKept' : 'connectToPick')}</div>
+    return `<section><div class="hint">${T(draft.channel_ids.length ? 'connectToPickKept' : 'connectToPick')}</div>
       ${channelList()}</section>`;
   }
   const available = channels.filter((c) => !draft.channel_ids.includes(c.id));
-  return `<section><h2>${T('sectionChannels')}</h2>
+  return `<section>
     <div class="row"><label>${T('server')}</label>
       <select data-change="guild">${opt('', t('chooseServer'), !draft.guild_id)}${guilds.map((g) => opt(g.id, g.name, g.id === draft.guild_id)).join('')}</select></div>
     ${draft.guild_id ? `<div class="row"><label>${T('addToCycle')}</label>
@@ -131,7 +135,7 @@ function sectionHotkeys(): string {
   const add = `<div class="row"><button data-act="add-binding">${T('addShortcut')}</button>
     ${isReady() && channels.length ? `<select data-change="add-binding-channel"><option value="">${T('shortcutForChannel')}</option>${channels.map((c) => opt(c.id, `🔊 ${c.name}`, false)).join('')}</select>` : ''}</div>`;
 
-  return `<section><h2>${T('sectionShortcuts')}</h2>${recordHint ? `<div class="warn hint">${esc(recordHint)}</div>` : ''}
+  return `<section>${recordHint ? `<div class="warn hint">${esc(recordHint)}</div>` : ''}
     <div class="list">${rows || `<div class="hint">${T('noShortcuts')}</div>`}</div>${add}
     <div class="hint">${T('shortcutsHint')}</div></section>`;
 }
@@ -142,7 +146,7 @@ function sectionOverlay(): string {
   const vis: [Visibility, Key][] = [['always', 'visAlways'], ['in-voice', 'visInVoice'], ['on-activity', 'visOnActivity']];
   const check = (key: string, label: Key, val: boolean) =>
     `<div class="row"><label for="${key}">${T(label)}</label><input type="checkbox" id="${key}" data-check="${key}" ${val ? 'checked' : ''}/></div>`;
-  return `<section><h2>${T('sectionOverlay')}</h2>
+  return `<section>
     ${check('overlay.enabled', 'showOverlay', o.enabled)}
     ${o.enabled ? `
     <div class="row"><label>${T('placement')} ${o.bounds ? `<span class="hint">${T('customTag')}</span>` : ''}</label>
@@ -196,10 +200,27 @@ function sectionDiagnostics(): string {
     ${logText ? `<pre>${esc(logText)}</pre>` : ''}</section>`;
 }
 
+function tabsHtml(): string {
+  const tabs: [Tab, Key][] = [['channels', 'sectionChannels'], ['hotkeys', 'sectionShortcuts'], ['overlay', 'sectionOverlay'], ['app', 'tabApp']];
+  const news = updateStatus.kind === 'available';
+  return `<nav class="tabs" role="tablist">${tabs.map(([id, key]) =>
+    `<button id="tab-${id}" role="tab" aria-selected="${tab === id}" class="tab${tab === id ? ' active' : ''}" data-act="tab" data-tab="${id}">${T(key)}${
+      id === 'app' && news ? `<span class="dot" title="${esc(t('updAvailable', { version: `v${(updateStatus as { version: string }).version}` }))}"></span>` : ''}</button>`).join('')}</nav>`;
+}
+
+function tabContent(): string {
+  switch (tab) {
+    case 'channels': return sectionChannels();
+    case 'hotkeys': return sectionHotkeys();
+    case 'overlay': return sectionOverlay();
+    case 'app': return `${sectionGeneral()}${sectionLanguage()}${sectionUpdates()}${sectionDiagnostics()}`;
+  }
+}
+
 function render(): void {
   const active = document.activeElement?.id;
   app.innerHTML = `<h1>GP Discord Switcher <small>v${esc(info.version)}</small></h1>
-    ${sectionLanguage()}${sectionStatus()}${sectionChannels()}${sectionHotkeys()}${sectionOverlay()}${sectionGeneral()}${sectionUpdates()}${sectionDiagnostics()}
+    ${sectionStatus()}${tabsHtml()}${tabContent()}
     <div class="savebar"><button class="primary" data-act="save" ${dirty ? '' : 'disabled'}>${T('save')}</button>
       <span class="hint">${T(dirty ? 'unsaved' : 'allSaved')}</span></div>
     ${toast ? `<div class="toast">${esc(toast)}</div>` : ''}`;
@@ -305,6 +326,11 @@ app.addEventListener('click', async (ev) => {
     case 'reset-overlay':
       // Applied right away (no extra Save): the backend resets the saved placement and tells us.
       await api.overlayEditReset();
+      break;
+    case 'tab':
+      await stopRecording(); // an unfinished shortcut recording must not survive a tab change
+      tab = el.dataset.tab as Tab;
+      render();
       break;
     case 'check-update': await api.checkForUpdates(); break;
     case 'install-update': await api.installUpdate(); break;

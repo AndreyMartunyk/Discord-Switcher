@@ -1,12 +1,11 @@
 name: Release
 
-# Every push to main that touches the app: run the tests, bump the patch version,
-# build the Windows installer and publish it as a GitHub Release.
+# Every push to main that changes code: bump the patch version, build the Windows installer and
+# publish it as a GitHub Release. Tests are NOT run here (free-plan minutes): they run locally in the
+# pre-push hook (.githooks/pre-push, enabled by `npm install`).
 on:
   push:
     branches: [main]
-    paths-ignore: ['**/*.md', '.gitignore', '.env.example']
-  pull_request:
     paths-ignore: ['**/*.md', '.gitignore', '.env.example']
   workflow_dispatch:
 
@@ -18,26 +17,10 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # ── 1. Tests (includes the real Windows named-pipe transport test) ─────────
-  test:
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: package-lock.json
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-      - run: npm ci
-      - run: cargo test --workspace
-
-  # ── 2. Bump the patch version, commit and tag ──────────────────────────────
+  # ── 1. Bump the patch version, commit and tag ──────────────────────────────
   bump:
-    needs: test
     # Skip our own version-bump commits (they'd otherwise retrigger this workflow)
-    if: "github.event_name != 'pull_request' && !startsWith(github.event.head_commit.message, 'chore: bump version')"
+    if: "!startsWith(github.event.head_commit.message, 'chore: bump version')"
     runs-on: ubuntu-latest
     outputs:
       new_tag: ${{ steps.bump.outputs.new_tag }}
@@ -74,7 +57,7 @@ jobs:
           echo "new_tag=${NEW_TAG}" >> "$GITHUB_OUTPUT"
           echo "new_sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
-  # ── 3. Build the installer and publish the release ─────────────────────────
+  # ── 2. Build the installer and publish the release ─────────────────────────
   release:
     needs: bump
     runs-on: windows-latest
@@ -97,11 +80,6 @@ jobs:
           DISCORD_CLIENT_ID: ${{ secrets.DISCORD_CLIENT_ID }}
           DISCORD_CLIENT_SECRET: ${{ secrets.DISCORD_CLIENT_SECRET }}
         run: npx tauri build
-
-      # Informational only: prints idle memory (whole process tree incl. WebView2).
-      - name: Idle memory
-        continue-on-error: true
-        run: powershell -NoProfile -File scripts/measure-idle.ps1 -Exe target\release\gp-discord.exe
 
       - name: Stable installer file name
         shell: bash

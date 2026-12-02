@@ -1,6 +1,7 @@
 import './settings.css';
 import { api, events, installErrorLogging, jsLog } from './api';
 import { recordAccelerator } from './accelerator';
+import { parseHtml, patchChildren } from './patch';
 import { LANGUAGES, membersText, normalizeLang, setLang, t, type Key } from './i18n';
 import type {
   Action, AppStateDto, GuildInfo, HotkeyReport, MonitorInfo, Position, Settings, Snapshot, UpdateStatus, Visibility, VoiceChannelInfo,
@@ -232,25 +233,55 @@ function tabContent(): string {
 }
 
 let renderedTab: Tab | null = null;
+let renderedHtml = '';
+/** Set when a background render left an open <select> untouched; the next chance to catch up is when it closes. */
+let catchUpPending = false;
 
-function render(): void {
-  const active = document.activeElement?.id;
-  // The page scrolls inside `.content`; keep the position across re-renders, reset it on a page change.
-  const scroll = app.querySelector<HTMLElement>('.content')?.scrollTop ?? 0;
-  const samePage = renderedTab === tab;
-  renderedTab = tab;
-
-  app.innerHTML = `<div class="shell">${sidebarHtml()}
+/**
+ * Brings the page in line with the state. The DOM is patched in place, never rebuilt: a rebuild throws away
+ * the element that has focus, which closes an open <select> popup / colour picker and drops half-typed text.
+ *
+ * `background` renders come from events (Discord status, speaking, updates, timers, async loads) rather than
+ * from the user. They are skipped when nothing visible changed (speaking events arrive many times a second
+ * and the page does not show them) and they never touch a <select> that has focus, because changing its
+ * options closes the native popup. Such a select is brought up to date as soon as it loses focus.
+ */
+function render(background = false): void {
+  const html = `<div class="shell">${sidebarHtml()}
     <main class="content">
       <div class="content-inner">${pageHead()}${tabContent()}</div>
       <div class="savebar"><button class="primary" data-act="save" ${dirty ? '' : 'disabled'}>${T('save')}</button>
         <span class="hint">${T(dirty ? 'unsaved' : 'allSaved')}</span></div>
     </main></div>
     ${toast ? `<div class="toast">${esc(toast)}</div>` : ''}`;
+  if (background && html === renderedHtml) return;
+  renderedHtml = html;
 
-  const content = app.querySelector<HTMLElement>('.content');
-  if (content && samePage) content.scrollTop = scroll;
-  if (active) document.getElementById(active)?.focus();
+  const focused = document.activeElement;
+  const open = background && focused instanceof HTMLSelectElement && app.contains(focused) ? focused : null;
+  catchUpPending = open !== null;
+  const focusedId = focused?.id;
+
+  patchChildren(app, parseHtml(html), open);
+
+  // The page scrolls inside `.content`, which now survives renders; a different page starts at the top.
+  if (renderedTab !== tab) {
+    const content = app.querySelector<HTMLElement>('.content');
+    if (content) content.scrollTop = 0;
+  }
+  renderedTab = tab;
+  // A control that had to be replaced (e.g. its row was rebuilt) loses focus; give it back if it still exists.
+  if (focusedId && (!document.activeElement || document.activeElement === document.body)) document.getElementById(focusedId)?.focus();
+}
+
+let toastTimer: ReturnType<typeof setTimeout> | undefined;
+
+/** Shows a message for a few seconds. One timer, so an older message can't clear a newer one early. */
+function showToast(message: string): void {
+  toast = message;
+  render(true);
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { toast = ''; render(true); }, 4000);
 }
 
 // ── State changes ───────────────────────────────────────────────────────────
@@ -277,7 +308,7 @@ async function loadLists(): Promise<void> {
   } catch (e) {
     console.warn('could not load servers/channels', e);
   }
-  render();
+  render(true);
 }
 
 function parseAction(v: string): Action {
@@ -295,7 +326,7 @@ async function stopRecording(): Promise<void> {
 function onRecordKey(e: KeyboardEvent): void {
   e.preventDefault();
   e.stopPropagation();
-  if (e.code === 'Escape') { recordHint = ''; void stopRecording().then(render); return; }
+  if (e.code === 'Escape') { recordHint = ''; void stopRecording().then(() => render()); return; }
   const r = recordAccelerator(e);
   if (r.kind === 'pending') return;
   if (r.kind === 'invalid') {
@@ -307,7 +338,7 @@ function onRecordKey(e: KeyboardEvent): void {
   recordHint = '';
   dirty = true;
   // Resume hotkeys *then* render, so the UI never shows a stale state.
-  void stopRecording().then(render);
+  void stopRecording().then(() => render());
 }
 
 app.addEventListener('click', async (ev) => {
@@ -321,7 +352,7 @@ app.addEventListener('click', async (ev) => {
         reports = await api.saveSettings(draft);
         dirty = false;
         toast = '';
-      } catch (e) { toast = String(e); setTimeout(() => { toast = ''; render(); }, 4000); }
+      } catch (e) { showToast(String(e)); }
       render();
       break;
     case 'record':
@@ -346,7 +377,7 @@ app.addEventListener('click', async (ev) => {
       try {
         if (dirty) { reports = await api.saveSettings(draft); dirty = false; }
         await api.overlayEditStart();
-      } catch (e) { toast = String(e); jsLog('error', `[settings] could not start edit mode: ${e}`); }
+      } catch (e) { showToast(String(e)); jsLog('error', `[settings] could not start edit mode: ${e}`); }
       render();
       break;
     case 'reset-overlay':
@@ -400,6 +431,11 @@ app.addEventListener('change', (ev) => {
   }
 });
 
+// An open <select> is left alone by background renders (see render()); catch up once it is closed.
+app.addEventListener('focusout', (ev) => {
+  if (catchUpPending && ev.target instanceof HTMLSelectElement) render();
+});
+
 app.addEventListener('input', (ev) => {
   const el = ev.target as HTMLInputElement;
   if (el.dataset.range) {
@@ -428,7 +464,7 @@ async function main(): Promise<void> {
     snapshot = next;
     if (becameReady) { guilds = []; loadedFor = ''; void loadLists(); }
     if (next.link.kind !== 'ready') { loadedFor = ''; }
-    if (recording === null) render();
+    if (recording === null) render(true);
   });
   // Placement is also changed from the on-screen editor. Take just those fields, so unsaved edits
   // elsewhere in the form are kept and a later Save can't overwrite the new position with a stale one.
@@ -437,13 +473,13 @@ async function main(): Promise<void> {
     draft.overlay.bounds = saved.overlay.bounds;
     draft.overlay.monitor = saved.overlay.monitor;
     Object.assign(draft.channel_names, saved.channel_names);
-    if (recording === null) render();
+    if (recording === null) render(true);
   });
   await events.onOverlayEdit(async (active) => {
     jsLog('info', `[settings] overlay-edit event: ${active}`);
     overlayEditing = active;
     if (active) monitors = await api.listMonitors().catch(() => monitors);
-    if (recording === null) render();
+    if (recording === null) render(true);
   });
   // Self-healing: if an event was ever missed, the "Editing on screen…" state would stick. Whenever
   // this window gets focus again, ask the backend for the truth.
@@ -452,19 +488,17 @@ async function main(): Promise<void> {
       if (st.overlay_editing !== overlayEditing) {
         jsLog('warn', `[settings] edit state out of sync (ui=${overlayEditing}, backend=${st.overlay_editing}); fixed`);
         overlayEditing = st.overlay_editing;
-        if (recording === null) render();
+        if (recording === null) render(true);
       }
     }).catch(() => undefined);
   });
   await events.onUpdate((u) => {
     updateStatus = u;
-    if (recording === null) render();
+    if (recording === null) render(true);
   });
-  await events.onHotkeys((r) => { reports = r; if (recording === null) render(); });
+  await events.onHotkeys((r) => { reports = r; if (recording === null) render(true); });
   await events.onNotice((n) => {
-    toast = n.message;
-    render();
-    setTimeout(() => { toast = ''; render(); }, 4000);
+    showToast(n.message);
   });
 }
 

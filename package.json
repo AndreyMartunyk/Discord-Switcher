@@ -1,53 +1,19 @@
 {
-  "name": "gp-discord",
-  "productName": "GP Discord Switcher",
-  "version": "1.0.2",
-  "description": "Switch Discord voice channels with a hotkey",
-  "main": ".vite/build/main.js",
+  "name": "gp-discord-tauri",
   "private": true,
+  "version": "2.0.6",
+  "type": "module",
   "scripts": {
-    "start": "electron-forge start",
-    "package": "electron-forge package",
-    "make": "electron-forge make",
-    "publish": "electron-forge publish",
-    "lint": "eslint --ext .ts,.tsx ."
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "tauri": "tauri"
   },
-  "keywords": [],
-  "author": {
-    "name": "Andrii Martyniuk"
-  },
-  "license": "MIT",
   "devDependencies": {
-    "@electron-forge/cli": "^7.11.1",
-    "@electron-forge/maker-deb": "^7.11.1",
-    "@electron-forge/maker-rpm": "^7.11.1",
-    "@electron-forge/maker-squirrel": "^7.11.1",
-    "@electron-forge/maker-zip": "^7.11.1",
-    "@electron-forge/plugin-auto-unpack-natives": "^7.11.1",
-    "@electron-forge/plugin-fuses": "^7.11.1",
-    "@electron-forge/plugin-vite": "^7.11.1",
-    "@electron/fuses": "^1.8.0",
-    "@types/discord-rpc": "^4.0.10",
-    "@types/electron-squirrel-startup": "^1.0.2",
-    "@types/react": "^18.3.12",
-    "@types/react-dom": "^18.3.1",
-    "@typescript-eslint/eslint-plugin": "^5.62.0",
-    "@typescript-eslint/parser": "^5.62.0",
-    "@vitejs/plugin-react": "^4.3.4",
-    "electron": "^41.5.0",
-    "eslint": "^8.57.1",
-    "eslint-plugin-import": "^2.32.0",
-    "png-to-ico": "^3.0.1",
-    "typescript": "~5.4.5",
-    "vite": "^5.4.21"
+    "@tauri-apps/cli": "^2.13.0",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.0"
   },
   "dependencies": {
-    "bufferutil": "^4.1.0",
-    "discord-rpc": "^4.0.1",
-    "electron-squirrel-startup": "^1.0.1",
-    "electron-store": "^8.2.0",
-    "react": "^18.3.1",
-    "react-dom": "^18.3.1",
-    "utf-8-validate": "^5.0.10"
+    "@tauri-apps/api": "^2.13.0"
   }
 }

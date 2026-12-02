@@ -18,11 +18,11 @@ fn read_env_file(path: &Path) -> Vec<(String, String)> {
 
 fn main() {
     // Credentials come from the process environment (CI) or a local, git-ignored `.env`
-    // (this directory's parent, or the repository root where the Electron app keeps it).
+    // in the repository root.
     let manifest = env::var("CARGO_MANIFEST_DIR").unwrap();
     let manifest = Path::new(&manifest);
     let mut vars: Vec<(String, String)> = vec![];
-    for p in [manifest.join("../.env"), manifest.join("../../.env")] {
+    for p in [manifest.join("../.env")] {
         vars.extend(read_env_file(&p));
     }
 

@@ -24,7 +24,7 @@ use tauri_plugin_autostart::MacosLauncher;
 
 const CLIENT_ID: &str = match option_env!("DISCORD_CLIENT_ID") { Some(v) => v, None => "" };
 const CLIENT_SECRET: &str = match option_env!("DISCORD_CLIENT_SECRET") { Some(v) => v, None => "" };
-/// Must be registered as a redirect URI of the Discord application (same value the Electron app used).
+/// Must be registered as a redirect URI of the Discord application.
 const REDIRECT_URI: &str = "http://localhost";
 
 fn main() {

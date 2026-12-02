@@ -5,9 +5,9 @@ name: Release
 on:
   push:
     branches: [main]
-    paths: ['tauri-prototype/**', '.github/workflows/release.yml']
+    paths-ignore: ['**/*.md', '.gitignore', '.env.example']
   pull_request:
-    paths: ['tauri-prototype/**']
+    paths-ignore: ['**/*.md', '.gitignore', '.env.example']
   workflow_dispatch:
 
 permissions:
@@ -17,27 +17,19 @@ concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: false
 
-env:
-  APP_DIR: tauri-prototype
-
 jobs:
   # ── 1. Tests (includes the real Windows named-pipe transport test) ─────────
   test:
     runs-on: windows-latest
-    defaults:
-      run:
-        working-directory: tauri-prototype
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: tauri-prototype/package-lock.json
+          cache-dependency-path: package-lock.json
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: tauri-prototype
       - run: npm ci
       - run: cargo test --workspace
 
@@ -62,7 +54,7 @@ jobs:
           git config user.name  "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
 
-          CARGO=tauri-prototype/src-tauri/Cargo.toml
+          CARGO=src-tauri/Cargo.toml
           CURRENT=$(grep -m1 '^version = ' "$CARGO" | sed -E 's/version = "(.*)"/\1/')
           IFS=. read -r MAJOR MINOR PATCH <<< "$CURRENT"
           NEW="${MAJOR}.${MINOR}.$((PATCH + 1))"
@@ -70,10 +62,10 @@ jobs:
 
           # Single source of truth is src-tauri/Cargo.toml; keep Cargo.lock and package.json in step.
           perl -0pi -e "s/^version = \"[^\"]*\"/version = \"${NEW}\"/m" "$CARGO"
-          perl -0pi -e "s/(name = \"gp-discord\"\nversion = \")[^\"]+/\${1}${NEW}/" tauri-prototype/Cargo.lock
-          (cd tauri-prototype && npm pkg set version="${NEW}")
+          perl -0pi -e "s/(name = \"gp-discord\"\nversion = \")[^\"]+/\${1}${NEW}/" Cargo.lock
+          npm pkg set version="${NEW}"
 
-          git add "$CARGO" tauri-prototype/Cargo.lock tauri-prototype/package.json
+          git add "$CARGO" Cargo.lock package.json
           git commit -m "chore: bump version ${NEW_TAG}"
           git tag "${NEW_TAG}"
           # --follow-tags only pushes annotated tags, so push the (lightweight) tag explicitly.
@@ -86,9 +78,6 @@ jobs:
   release:
     needs: bump
     runs-on: windows-latest
-    defaults:
-      run:
-        working-directory: tauri-prototype
     steps:
       - uses: actions/checkout@v4
         with:
@@ -98,11 +87,9 @@ jobs:
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: tauri-prototype/package-lock.json
+          cache-dependency-path: package-lock.json
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: tauri-prototype
       - run: npm ci
 
       - name: Build installer
@@ -129,4 +116,4 @@ jobs:
           generate_release_notes: true
           draft: false
           prerelease: false
-          files: tauri-prototype/GP-Discord-Switcher-Setup.exe
+          files: GP-Discord-Switcher-Setup.exe

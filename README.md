@@ -58,6 +58,26 @@ Every push to `main` that changes code bumps the patch version (the single sourc
 (`.github/workflows/release.yml`). CI does not run tests, see above. Every such push costs a Windows build, so
 batch commits before pushing, or put `[skip ci]` in a commit message to skip the build.
 
+## Updates
+
+The app updates itself: it checks the latest GitHub release for `latest.json` (shortly after start and every 12 h,
+switchable in the settings, or on demand from the settings page / tray menu), and installs only when you click
+"Install and restart". Updates are signed; the app refuses anything not signed with our key.
+
+One-time setup (the private key never goes into the repository):
+
+1. The keypair was made with `npx tauri signer generate -w ~/.tauri/gp-discord-updater.key` (no password). The public
+   half is in `src-tauri/tauri.conf.json` (`plugins.updater.pubkey`).
+2. Add the **private** key as a repository secret named `TAURI_SIGNING_PRIVATE_KEY`
+   (GitHub → Settings → Secrets and variables → Actions → New repository secret; paste the contents of the key file,
+   e.g. `pbcopy < ~/.tauri/gp-discord-updater.key`). A password secret is not needed because the key has none.
+3. **Back the key file up.** If it is lost, installed apps can never update again (they would need a manual
+   reinstall of a build with a new public key).
+
+Release builds fail with a clear message while the secret is missing. The first version that contains the updater has
+to be installed by hand once; from then on updates come from inside the app. For testing, `GP_UPDATE_ENDPOINT=<url of a
+latest.json>` points a dev build at another server (plain `http` is accepted in debug builds only).
+
 ## Known limitations
 
 - `DISCORD_CLIENT_SECRET` is compiled into the binary; Discord's RPC login needs it. Treat it as non-secret.

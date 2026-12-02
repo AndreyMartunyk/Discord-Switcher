@@ -1,4 +1,5 @@
 use crate::settings::{Position, Settings};
+use crate::updater::UpdateStatus;
 use discord_ipc::SessionHandle;
 use serde::Serialize;
 use std::path::PathBuf;
@@ -18,6 +19,7 @@ pub struct HotkeyReport {
 /// The tray menu entries whose text depends on the language / connection state.
 pub struct TrayItems {
     pub status: MenuItem<Wry>,
+    pub update: MenuItem<Wry>,
     pub settings: MenuItem<Wry>,
     pub quit: MenuItem<Wry>,
 }
@@ -33,6 +35,9 @@ pub struct AppState {
     /// (A→B→C) instead of all computing "next" from the stale current channel.
     pub intended: Mutex<Option<(String, Instant)>>,
     pub tray_items: Mutex<Option<TrayItems>>,
+    pub update_status: Mutex<UpdateStatus>,
+    /// The update found by the last check, kept until the user installs it.
+    pub pending_update: Mutex<Option<tauri_plugin_updater::Update>>,
     /// True while the overlay is in move/resize mode.
     pub overlay_editing: AtomicBool,
     /// Last anchor corner sent to the overlay while editing (to avoid event spam).

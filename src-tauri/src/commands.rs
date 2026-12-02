@@ -17,10 +17,11 @@ pub struct AppStateDto {
     log_dir: String,
     client_id_configured: bool,
     overlay_editing: bool,
+    update: crate::updater::UpdateStatus,
 }
 
 #[tauri::command]
-pub fn get_app_state(state: State<'_, AppState>) -> AppStateDto {
+pub fn get_app_state(app: AppHandle, state: State<'_, AppState>) -> AppStateDto {
     AppStateDto {
         snapshot: state.session.snapshot(),
         settings: state.settings.read().unwrap().clone(),
@@ -29,6 +30,7 @@ pub fn get_app_state(state: State<'_, AppState>) -> AppStateDto {
         log_dir: state.log_dir.display().to_string(),
         client_id_configured: state.client_id_configured,
         overlay_editing: state.overlay_editing.load(std::sync::atomic::Ordering::SeqCst),
+        update: crate::updater::current(&app),
     }
 }
 
@@ -173,4 +175,14 @@ pub fn js_log(level: String, msg: String) {
 #[tauri::command]
 pub fn overlay_fit(app: AppHandle, width: f64, height: f64, keep_right: Option<bool>, zoom: f64) {
     overlay::fit(&app, width, height, keep_right, zoom);
+}
+
+#[tauri::command]
+pub async fn check_for_updates(app: AppHandle) {
+    crate::updater::check(&app, true).await;
+}
+
+#[tauri::command]
+pub async fn install_update(app: AppHandle) {
+    crate::updater::install(&app).await;
 }

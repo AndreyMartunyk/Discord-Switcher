@@ -96,6 +96,20 @@ const en = {
   allSaved: 'All changes saved',
   startFailed: 'Failed to start the settings UI: {error}',
 
+
+  // Updates
+  sectionUpdates: 'Updates',
+  updCurrent: 'Current version: {version}',
+  updCheck: 'Check for updates',
+  updChecking: 'Checking…',
+  updUpToDate: 'You have the latest version.',
+  updAvailable: 'Version {version} is available.',
+  updInstall: 'Install and restart',
+  updDownloading: 'Downloading… {percent}%',
+  updInstalling: 'Installing — the app will restart.',
+  updError: 'Could not update: {message}',
+  updAuto: 'Check for updates automatically',
+
   // Overlay window
   notInVoice: 'Not in voice',
   moreCount: '+{n} more',
@@ -187,6 +201,19 @@ const uk: Record<Key, string> = {
   unsaved: 'Є незбережені зміни',
   allSaved: 'Усі зміни збережено',
   startFailed: 'Не вдалося запустити сторінку налаштувань: {error}',
+
+
+  sectionUpdates: 'Оновлення',
+  updCurrent: 'Поточна версія: {version}',
+  updCheck: 'Перевірити оновлення',
+  updChecking: 'Перевірка…',
+  updUpToDate: 'У вас остання версія.',
+  updAvailable: 'Доступна версія {version}.',
+  updInstall: 'Встановити й перезапустити',
+  updDownloading: 'Завантаження… {percent}%',
+  updInstalling: 'Встановлення — застосунок перезапуститься.',
+  updError: 'Не вдалося оновити: {message}',
+  updAuto: 'Автоматично перевіряти оновлення',
 
   notInVoice: 'Не в голосовому',
   moreCount: 'ще {n}',

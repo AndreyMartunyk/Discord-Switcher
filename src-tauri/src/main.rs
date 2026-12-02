@@ -11,6 +11,7 @@ mod settings;
 mod state;
 mod tokens;
 mod tray;
+mod updater;
 mod windows;
 
 use discord_ipc::auth::HttpOAuth;
@@ -37,6 +38,7 @@ fn main() {
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| windows::show_main(app)))
         .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, Some(vec!["--hidden"])))
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .invoke_handler(tauri::generate_handler![
             commands::get_app_state,
             commands::save_settings,
@@ -55,6 +57,8 @@ fn main() {
             commands::overlay_edit_drag,
             commands::js_log,
             commands::overlay_fit,
+            commands::check_for_updates,
+            commands::install_update,
         ])
         .setup(|app| {
             setup(app).map_err(|e| e as Box<dyn std::error::Error>)?;
@@ -117,6 +121,8 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error + Send + 
         snap_generation: Default::default(),
         last_anchor: Mutex::new(None),
         edit_zoom: Mutex::new(None),
+        update_status: Mutex::new(updater::UpdateStatus::Idle),
+        pending_update: Mutex::new(None),
     });
 
     tray::create(&handle)?;
@@ -127,6 +133,7 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error + Send + 
     overlay::sync(&handle, &settings.overlay);
     commands::apply_autostart(&handle, settings.launch_at_startup);
     spawn_snapshot_pump(handle.clone());
+    updater::spawn_background(handle.clone());
 
     // Launched by Windows at login (`--hidden`) → stay silent in the tray.
     let hidden = std::env::args().any(|a| a == "--hidden");

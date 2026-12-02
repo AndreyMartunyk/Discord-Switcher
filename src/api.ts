@@ -1,6 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
-import type { AppStateDto, GuildInfo, HotkeyReport, MonitorInfo, Position, Settings, Snapshot, VoiceChannelInfo } from './types';
+import type { AppStateDto, GuildInfo, HotkeyReport, MonitorInfo, Position, Settings, Snapshot, UpdateStatus, VoiceChannelInfo } from './types';
 
 export const api = {
   getState: () => invoke<AppStateDto>('get_app_state'),
@@ -18,6 +18,8 @@ export const api = {
   overlayDrag: () => invoke<void>('overlay_edit_drag'),
   overlayFit: (width: number, height: number, keepRight: boolean | null, zoom: number) =>
     invoke<void>('overlay_fit', { width, height, keepRight, zoom }),
+  checkForUpdates: () => invoke<void>('check_for_updates'),
+  installUpdate: () => invoke<void>('install_update'),
   setHotkeysPaused: (paused: boolean) => invoke<void>('set_hotkeys_paused', { paused }),
 };
 
@@ -38,6 +40,7 @@ export const events = {
   onHotkeys: (cb: (r: HotkeyReport[]) => void): Promise<UnlistenFn> => listen<HotkeyReport[]>('hotkeys', (e) => cb(e.payload)),
   onOverlayEdit: (cb: (active: boolean) => void): Promise<UnlistenFn> => listen<boolean>('overlay-edit', (e) => cb(e.payload)),
   onOverlayAnchor: (cb: (p: Position) => void): Promise<UnlistenFn> => listen<Position>('overlay-anchor', (e) => cb(e.payload)),
+  onUpdate: (cb: (s: UpdateStatus) => void): Promise<UnlistenFn> => listen<UpdateStatus>('update', (e) => cb(e.payload)),
   onNotice: (cb: (n: { level: string; message: string }) => void): Promise<UnlistenFn> =>
     listen<{ level: string; message: string }>('notice', (e) => cb(e.payload)),
 };

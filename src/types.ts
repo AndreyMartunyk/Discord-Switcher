@@ -79,8 +79,18 @@ export interface Settings {
   bindings: Binding[];
   overlay: OverlaySettings;
   launch_at_startup: boolean;
+  auto_update_check: boolean;
   language: string;
 }
+
+export type UpdateStatus =
+  | { kind: 'idle' }
+  | { kind: 'checking' }
+  | { kind: 'up_to_date' }
+  | { kind: 'available'; version: string; notes: string | null }
+  | { kind: 'downloading'; percent: number }
+  | { kind: 'installing' }
+  | { kind: 'error'; message: string };
 
 export interface HotkeyReport {
   accelerator: string;
@@ -96,6 +106,7 @@ export interface AppStateDto {
   log_dir: string;
   client_id_configured: boolean;
   overlay_editing: boolean;
+  update: UpdateStatus;
 }
 
 export interface GuildInfo {

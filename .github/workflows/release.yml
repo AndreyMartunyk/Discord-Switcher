@@ -75,17 +75,39 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: npm ci
 
+      # The in-app updater only trusts installers signed with our key. Fail with a readable message
+      # instead of a cryptic error from `tauri build` if the secret was never added.
+      - name: Check the update-signing key
+        shell: bash
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+        run: |
+          if [ -z "$TAURI_SIGNING_PRIVATE_KEY" ]; then
+            echo "::error::Repository secret TAURI_SIGNING_PRIVATE_KEY is missing (needed to sign updates). See README, section Updates."
+            exit 1
+          fi
+
       - name: Build installer
         env:
           DISCORD_CLIENT_ID: ${{ secrets.DISCORD_CLIENT_ID }}
           DISCORD_CLIENT_SECRET: ${{ secrets.DISCORD_CLIENT_SECRET }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: npx tauri build
 
-      - name: Stable installer file name
+      # The updater downloads exactly this file, so the signature must match these bytes.
+      - name: Release files (stable name + latest.json for the updater)
         shell: bash
+        env:
+          TAG: ${{ needs.bump.outputs.new_tag }}
+          REPO: ${{ github.repository }}
         run: |
           cp target/release/bundle/nsis/*-setup.exe GP-Discord-Switcher-Setup.exe
-          ls -la GP-Discord-Switcher-Setup.exe
+          cp target/release/bundle/nsis/*-setup.exe.sig GP-Discord-Switcher-Setup.exe.sig
+          node scripts/make-latest-json.mjs --version "${TAG#v}" --repo "$REPO" --tag "$TAG" \
+            --asset GP-Discord-Switcher-Setup.exe --sig GP-Discord-Switcher-Setup.exe.sig --out latest.json
+          cat latest.json
+          ls -la GP-Discord-Switcher-Setup.exe latest.json
 
       - uses: softprops/action-gh-release@v2
         with:
@@ -94,4 +116,6 @@ jobs:
           generate_release_notes: true
           draft: false
           prerelease: false
-          files: GP-Discord-Switcher-Setup.exe
+          files: |
+            GP-Discord-Switcher-Setup.exe
+            latest.json

@@ -3,7 +3,7 @@ import { api, events, installErrorLogging, jsLog } from './api';
 import { recordAccelerator } from './accelerator';
 import { LANGUAGES, membersText, normalizeLang, setLang, t, type Key } from './i18n';
 import type {
-  Action, AppStateDto, GuildInfo, HotkeyReport, MonitorInfo, Position, Settings, Snapshot, Visibility, VoiceChannelInfo,
+  Action, AppStateDto, GuildInfo, HotkeyReport, MonitorInfo, Position, Settings, Snapshot, UpdateStatus, Visibility, VoiceChannelInfo,
 } from './types';
 
 installErrorLogging('settings');
@@ -17,6 +17,7 @@ let guilds: GuildInfo[] = [];
 let channels: VoiceChannelInfo[] = [];
 let monitors: MonitorInfo[] = [];
 let overlayEditing = false;
+let updateStatus: UpdateStatus = { kind: 'idle' };
 let dirty = false;
 let recording: number | null = null;
 let recordHint = '';
@@ -166,6 +167,28 @@ function sectionGeneral(): string {
       <input type="checkbox" id="launch" data-check="launch_at_startup" ${draft.launch_at_startup ? 'checked' : ''}/></div></section>`;
 }
 
+function sectionUpdates(): string {
+  const u = updateStatus;
+  const busy = u.kind === 'checking' || u.kind === 'downloading' || u.kind === 'installing';
+  const line =
+    u.kind === 'checking' ? T('updChecking')
+    : u.kind === 'up_to_date' ? T('updUpToDate')
+    : u.kind === 'available' ? T('updAvailable', { version: `v${u.version}` })
+    : u.kind === 'downloading' ? T('updDownloading', { percent: u.percent })
+    : u.kind === 'installing' ? T('updInstalling')
+    : u.kind === 'error' ? `<span class="err">${T('updError', { message: u.message })}</span>`
+    : '';
+  const button = u.kind === 'available'
+    ? `<button class="primary" data-act="install-update">${T('updInstall')}</button>`
+    : `<button data-act="check-update" ${busy ? 'disabled' : ''}>${T('updCheck')}</button>`;
+  return `<section><h2>${T('sectionUpdates')}</h2>
+    <div class="hint">${T('updCurrent', { version: esc(info.version) })}</div>
+    <div class="row"><span class="grow">${line}</span>${button}</div>
+    ${u.kind === 'downloading' ? `<progress max="100" value="${u.percent}" style="width:100%"></progress>` : ''}
+    <div class="row"><label for="autoupd">${T('updAuto')}</label>
+      <input type="checkbox" id="autoupd" data-check="auto_update_check" ${draft.auto_update_check ? 'checked' : ''}/></div></section>`;
+}
+
 function sectionDiagnostics(): string {
   return `<section><h2>${T('sectionDiagnostics')}</h2>
     <div class="hint">${T('versionLogs', { version: info.version })} <code>${esc(info.log_dir)}</code></div>
@@ -176,7 +199,7 @@ function sectionDiagnostics(): string {
 function render(): void {
   const active = document.activeElement?.id;
   app.innerHTML = `<h1>GP Discord Switcher <small>v${esc(info.version)}</small></h1>
-    ${sectionLanguage()}${sectionStatus()}${sectionChannels()}${sectionHotkeys()}${sectionOverlay()}${sectionGeneral()}${sectionDiagnostics()}
+    ${sectionLanguage()}${sectionStatus()}${sectionChannels()}${sectionHotkeys()}${sectionOverlay()}${sectionGeneral()}${sectionUpdates()}${sectionDiagnostics()}
     <div class="savebar"><button class="primary" data-act="save" ${dirty ? '' : 'disabled'}>${T('save')}</button>
       <span class="hint">${T(dirty ? 'unsaved' : 'allSaved')}</span></div>
     ${toast ? `<div class="toast">${esc(toast)}</div>` : ''}`;
@@ -283,6 +306,8 @@ app.addEventListener('click', async (ev) => {
       // Applied right away (no extra Save): the backend resets the saved placement and tells us.
       await api.overlayEditReset();
       break;
+    case 'check-update': await api.checkForUpdates(); break;
+    case 'install-update': await api.installUpdate(); break;
     case 'load-log': logText = await api.readLogTail(120); render(); break;
     case 'hide-log': logText = ''; render(); break;
   }
@@ -341,6 +366,7 @@ async function main(): Promise<void> {
   setLang(draft.language);
   reports = s.hotkeys;
   overlayEditing = s.overlay_editing;
+  updateStatus = s.update;
   monitors = await api.listMonitors().catch(() => []);
   render();
   void loadLists();
@@ -377,6 +403,10 @@ async function main(): Promise<void> {
         if (recording === null) render();
       }
     }).catch(() => undefined);
+  });
+  await events.onUpdate((u) => {
+    updateStatus = u;
+    if (recording === null) render();
   });
   await events.onHotkeys((r) => { reports = r; if (recording === null) render(); });
   await events.onNotice((n) => {

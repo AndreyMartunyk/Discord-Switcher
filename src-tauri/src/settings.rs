@@ -112,6 +112,8 @@ pub struct Settings {
     pub bindings: Vec<Binding>,
     pub overlay: OverlaySettings,
     pub launch_at_startup: bool,
+    /// Look for a newer release in the background (never installs without asking).
+    pub auto_update_check: bool,
     pub language: String,
 }
 
@@ -128,6 +130,7 @@ impl Default for Settings {
             ],
             overlay: OverlaySettings::default(),
             launch_at_startup: false,
+            auto_update_check: true,
             language: "en".into(),
         }
     }

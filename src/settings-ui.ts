@@ -99,7 +99,7 @@ function channelList(): string {
     const color = draft.channel_colors[id];
     return `<div class="item" style="${color ? `border-left-color:${color}` : ''}">
       <span class="num">${i + 1}</span><span class="grow">🔊 ${esc(chName(id))}</span>
-      <input type="color" value="${color ?? '#9a7bff'}" data-color="${esc(id)}" title="${T('overlayColour')}" />
+      <input type="color" value="${color ?? '#8d55cc'}" data-color="${esc(id)}" title="${T('overlayColour')}" />
       ${color ? `<button data-act="reset-color" data-id="${esc(id)}" title="${T('resetColour')}">↺</button>` : ''}
       <button data-act="go" data-id="${esc(id)}" ${isReady() ? '' : 'disabled'} title="${T('switchNow')}">▶</button>
       <button data-act="up" data-i="${i}" ${i === 0 ? 'disabled' : ''}>↑</button>

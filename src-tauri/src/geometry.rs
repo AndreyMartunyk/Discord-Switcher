@@ -26,8 +26,8 @@ impl Rect {
 pub const BASE_W: f64 = 300.0;
 pub const BASE_H: f64 = 200.0;
 pub const PAD: f64 = 16.0;
-pub const MIN_W: f64 = 200.0;
-pub const MIN_H: f64 = 40.0;
+pub const MIN_W: f64 = 100.0;
+pub const MIN_H: f64 = 30.0;
 /// Extra room around the card while editing, for the handles, the hint and the buttons.
 pub const MARGIN_X: f64 = 14.0;
 pub const MARGIN_V: f64 = 48.0;
@@ -89,17 +89,20 @@ pub fn deflate(r: Rect, mx: i32, mv: i32) -> Rect {
     Rect { x: r.x + mx, y: r.y + mv, w: (r.w - 2 * mx).max(1), h: (r.h - 2 * mv).max(1) }
 }
 
-/// The window after the content height changed to `new_h`: the edge facing the screen edge stays
-/// where it is (bottom for bottom anchors, so growth goes upwards), width is untouched.
-pub fn refit_height(cur: Rect, new_h: i32, keep_bottom: bool) -> Rect {
-    Rect { y: if keep_bottom { cur.bottom() - new_h } else { cur.y }, h: new_h, ..cur }
+/// The window after the content size changed to `new_w` × `new_h`. The edges facing the screen
+/// edges stay where they are: the right edge for right anchors, the bottom edge for bottom anchors.
+/// So the card grows towards the middle of the screen.
+pub fn refit(cur: Rect, new_w: i32, new_h: i32, keep_right: bool, keep_bottom: bool) -> Rect {
+    Rect {
+        x: if keep_right { cur.right() - new_w } else { cur.x },
+        y: if keep_bottom { cur.bottom() - new_h } else { cur.y },
+        w: new_w,
+        h: new_h,
+    }
 }
 
-/// Window after a horizontal resize to `new_w`. Dragging the left edge keeps the right edge fixed
-/// (`from_left`), dragging the right edge keeps the left one. Height is left to the content.
-pub fn resize_width(cur: Rect, new_w: i32, from_left: bool, min_w: i32, max_w: i32) -> Rect {
-    let w = new_w.clamp(min_w.min(max_w), max_w);
-    Rect { x: if from_left { cur.right() - w } else { cur.x }, w, ..cur }
+pub fn is_right(p: Position) -> bool {
+    matches!(p, Position::TopRight | Position::BottomRight)
 }
 
 pub fn is_bottom(p: Position) -> bool {
@@ -236,45 +239,27 @@ mod tests {
     }
 
     #[test]
-    fn content_growth_keeps_the_anchored_edge() {
+    fn content_growth_keeps_the_edges_facing_the_screen_edges() {
         let win = Rect { x: 50, y: 400, w: 300, h: 200 };
-        let down = refit_height(win, 260, false);
-        assert_eq!((down.y, down.bottom()), (400, 660), "top anchored: grows downwards");
-        let up = refit_height(win, 260, true);
-        assert_eq!((up.y, up.bottom()), (340, 600), "bottom anchored: grows upwards");
-        assert_eq!((up.x, up.w), (50, 300), "width never changes");
+        let tl = refit(win, 360, 260, false, false);
+        assert_eq!((tl.x, tl.y, tl.right(), tl.bottom()), (50, 400, 410, 660), "top-left anchor: grows right and down");
+        let br = refit(win, 360, 260, true, true);
+        assert_eq!((br.right(), br.bottom(), br.x, br.y), (350, 600, -10, 340), "bottom-right anchor: grows left and up");
+        let tr = refit(win, 360, 260, true, false);
+        assert_eq!((tr.right(), tr.y), (350, 400));
     }
 
     #[test]
-    fn growth_and_shrink_roundtrip_for_bottom_anchor() {
-        let win = Rect { x: 0, y: 700, w: 300, h: 200 };
-        let grown = refit_height(win, 320, true);
-        assert_eq!(refit_height(grown, 200, true), win);
+    fn growth_and_shrink_roundtrip_for_a_right_bottom_anchor() {
+        let win = Rect { x: 600, y: 700, w: 300, h: 200 };
+        let grown = refit(win, 420, 320, true, true);
+        assert_eq!(refit(grown, 300, 200, true, true), win);
     }
 
     #[test]
-    fn resizing_the_right_edge_keeps_the_left_fixed() {
-        let cur = Rect { x: 100, y: 50, w: 300, h: 120 };
-        let r = resize_width(cur, 360, false, 200, 1000);
-        assert_eq!((r.x, r.w, r.y, r.h), (100, 360, 50, 120));
-    }
-
-    #[test]
-    fn resizing_the_left_edge_keeps_the_right_fixed() {
-        let cur = Rect { x: 100, y: 50, w: 300, h: 120 };
-        let r = resize_width(cur, 360, true, 200, 1000);
-        assert_eq!((r.x, r.right(), r.w), (40, 400, 360));
-        let shrunk = resize_width(cur, 250, true, 200, 1000);
-        assert_eq!((shrunk.x, shrunk.right()), (150, 400));
-    }
-
-    #[test]
-    fn resize_respects_min_and_max_width() {
-        let cur = Rect { x: 100, y: 50, w: 300, h: 120 };
-        assert_eq!(resize_width(cur, 10, false, 200, 1000).w, 200);
-        assert_eq!(resize_width(cur, 99999, false, 200, 1000).w, 1000);
-        assert_eq!(resize_width(cur, 10, true, 200, 1000).right(), 400, "right edge stays when clamped");
-        assert_eq!(resize_width(cur, 500, false, 2000, 1000).w, 1000, "min never exceeds max");
+    fn right_anchors() {
+        assert!(is_right(Position::TopRight) && is_right(Position::BottomRight));
+        assert!(!is_right(Position::TopLeft) && !is_right(Position::BottomLeft));
     }
 
     #[test]

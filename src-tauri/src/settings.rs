@@ -68,6 +68,8 @@ pub struct OverlaySettings {
     pub monitor: Option<String>,
     /// Custom rectangle from move/resize mode; `None` = default size in the `position` corner.
     pub bounds: Option<Bounds>,
+    /// Zoom of the whole card (1.0 = natural size). Width and height always follow the content × zoom.
+    pub scale: f64,
     pub opacity: f32,
     pub visibility: Visibility,
     /// Seconds before the overlay fades out in `OnActivity` mode.
@@ -85,6 +87,7 @@ impl Default for OverlaySettings {
             position: Position::BottomRight,
             monitor: None,
             bounds: None,
+            scale: 1.0,
             opacity: 0.9,
             visibility: Visibility::InVoice,
             hide_after_secs: 4,
@@ -150,6 +153,7 @@ impl Settings {
         if !matches!(self.language.as_str(), "en" | "uk") {
             self.language = "en".into();
         }
+        self.overlay.scale = if self.overlay.scale.is_finite() { self.overlay.scale.clamp(0.5, 3.0) } else { 1.0 };
         self.overlay.hide_after_secs = self.overlay.hide_after_secs.clamp(1, 60);
         self.overlay.max_participants = self.overlay.max_participants.clamp(1, 25);
 
@@ -294,6 +298,23 @@ mod tests {
         s.language = "uk".into();
         s.sanitize();
         assert_eq!(s.language, "uk");
+    }
+
+    #[test]
+    fn scale_defaults_clamps_and_survives_old_files() {
+        let p = tmp("scale");
+        std::fs::write(&p, r#"{ "overlay": { "enabled": true } }"#).unwrap();
+        assert_eq!(Settings::load(&p).0.overlay.scale, 1.0, "old files have no scale");
+        let mut s = Settings::default();
+        s.overlay.scale = 9.0;
+        s.sanitize();
+        assert_eq!(s.overlay.scale, 3.0);
+        s.overlay.scale = 0.01;
+        s.sanitize();
+        assert_eq!(s.overlay.scale, 0.5);
+        s.overlay.scale = f64::NAN;
+        s.sanitize();
+        assert_eq!(s.overlay.scale, 1.0);
     }
 
     #[test]

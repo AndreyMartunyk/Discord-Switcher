@@ -37,6 +37,8 @@ pub struct AppState {
     pub overlay_editing: AtomicBool,
     /// Last anchor corner sent to the overlay while editing (to avoid event spam).
     pub last_anchor: Mutex<Option<Position>>,
+    /// Zoom last reported by the overlay page while editing; saved as `overlay.scale` on Save.
+    pub edit_zoom: Mutex<Option<f64>>,
     /// Debounce counter for snap-to-edge after dragging.
     pub snap_generation: AtomicU64,
 }

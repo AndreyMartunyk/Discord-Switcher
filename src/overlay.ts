@@ -17,6 +17,12 @@ let snapshot: Snapshot | null = null;
 let editing = false;
 /** While editing: the corner the content will be anchored to if saved right now (from the backend). */
 let editAnchor: Position | null = null;
+/** Zoom of the whole card. Saved in the settings; changed by dragging the handles in edit mode. */
+let zoom = 1;
+/** Unscaled layout size of the card, measured after each render (the window is this × zoom). */
+let naturalW = 1;
+/** While dragging a handle: which edge must stay put (left handle → the right edge). Otherwise automatic. */
+let fitKeepRight: boolean | null = null;
 let settings: Settings | null = null;
 let hideTimer: number | undefined;
 /** Until when (ms epoch) the "on-activity" mode keeps the card visible. */
@@ -24,8 +30,8 @@ let visibleUntil = 0;
 
 const root = document.getElementById('root') as HTMLElement;
 
-/** Natural width of the card. The width of the box relative to it is the zoom. */
-const BASE_W = 300;
+const MIN_ZOOM = 0.5;
+const MAX_ZOOM = 3;
 /** Room around the card while editing (must match geometry.rs). */
 const MARGIN_X = 14;
 const MARGIN_V = 48;
@@ -69,8 +75,7 @@ function isActivity(prev: Snapshot | null, next: Snapshot): boolean {
 }
 
 /** Frame, handles and toolbar for edit mode, positioned around the card (never over its text). */
-function editLayerHtml(zoom: number, cardH: number): string {
-  const w = BASE_W * zoom;
+function editLayerHtml(w: number, cardH: number): string {
   // The toolbar goes on the side that has room: the one facing the middle of the screen.
   const bottom = !editAnchor || editAnchor.startsWith('top');
   return `<div class="edit-frame" data-drag style="left:${MARGIN_X}px;top:${MARGIN_V}px;width:${w}px;height:${cardH}px">
@@ -130,25 +135,34 @@ function render(): void {
     html += `<div class="channel idle">${SPEAKER_ICON}<span>${esc(t('notInVoice'))}</span></div>`;
   }
 
-  // The window is exactly the card (plus the editing margin): width sets the zoom.
-  renderedWidth = window.innerWidth;
-  const boxWidth = window.innerWidth - (editing ? 2 * MARGIN_X : 0);
-  const zoom = Math.max(0.3, boxWidth / BASE_W);
+  // The window is exactly the card (plus the editing margin). The card is as wide/high as its
+  // content; `zoom` scales it. `offsetWidth/Height` are the unscaled layout sizes.
   root.innerHTML = `<div class="card${visible ? '' : ' hidden'}" style="opacity:${o.opacity};transform:scale(${zoom});${color ? `--accent:${color}` : ''}">${html}</div>`;
-
-  // `offsetHeight` is the unscaled layout height; the visible height is that times the zoom.
   const card = root.querySelector<HTMLElement>('.card')!;
-  const cardH = Math.ceil(card.offsetHeight * zoom);
-  if (editing) root.insertAdjacentHTML('beforeend', editLayerHtml(zoom, cardH));
-  reportFit(cardH);
+  naturalW = Math.max(1, card.offsetWidth);
+  const w = Math.ceil(card.offsetWidth * zoom);
+  const h = Math.ceil(card.offsetHeight * zoom);
+  if (editing) root.insertAdjacentHTML('beforeend', editLayerHtml(w, h));
+  reportFit(w, h);
 }
 
-let lastFit = -1;
-/** Tells the backend how tall the card is, so the window can hug it (no empty area around it). */
-function reportFit(cardH: number): void {
-  if (Math.abs(cardH - lastFit) < 0.5) return;
-  lastFit = cardH;
-  void api.overlayFit(cardH);
+let lastFit = '';
+/** Tells the backend how big the card is, so the window hugs it (no empty area around it). */
+function reportFit(w: number, h: number): void {
+  const key = `${w}x${h}@${zoom.toFixed(3)}/${fitKeepRight}`;
+  if (key === lastFit) return;
+  lastFit = key;
+  void api.overlayFit(w, h, fitKeepRight, zoom);
+}
+
+let renderQueued = false;
+function renderSoon(): void {
+  if (renderQueued) return;
+  renderQueued = true;
+  requestAnimationFrame(() => {
+    renderQueued = false;
+    render();
+  });
 }
 
 function scheduleHide(): void {
@@ -170,8 +184,12 @@ function onSnapshot(next: Snapshot): void {
 
 function setEditing(active: boolean): void {
   editing = active;
-  lastFit = -1; // the window size changes with the margins: always re-report
-  if (!active) editAnchor = null;
+  lastFit = ''; // the window size changes with the margins: always re-report
+  fitKeepRight = null;
+  if (!active) {
+    editAnchor = null;
+    zoom = settings?.overlay.scale ?? 1; // Cancel throws away an unsaved zoom
+  }
   jsLog('info', `[overlay] edit mode ${active ? 'on' : 'off'}`);
   render();
   scheduleHide();
@@ -185,20 +203,12 @@ root.addEventListener('mousedown', (e) => {
   if (target.closest('[data-drag]')) void api.overlayDrag();
 });
 
-// Resizing: done here with pointer events, because the OS-level resize drag does not exist on
-// macOS. Only the width matters (it is the zoom); the backend keeps the opposite edge fixed.
-// `screenX` is used instead of `clientX`: the window itself moves/grows while dragging, but
-// screen coordinates don't.
-interface ResizeDrag { fromLeft: boolean; startScreenX: number; startWidth: number; pointerId: number }
+// Resizing = zooming. Done here with pointer events, because the OS-level resize drag does not exist
+// on macOS. Dragging a side scales the whole card by the ratio of the new to the old width; the window
+// then follows (the backend keeps the opposite edge fixed). `screenX` is used instead of `clientX`:
+// the window itself moves/grows while dragging, but screen coordinates don't.
+interface ResizeDrag { fromLeft: boolean; startScreenX: number; startZoom: number; startBoxW: number; pointerId: number }
 let resizing: ResizeDrag | null = null;
-let pendingWidth: number | null = null;
-
-function flushResize(): void {
-  if (resizing && pendingWidth !== null) {
-    void api.overlayResizeTo(pendingWidth, resizing.fromLeft);
-    pendingWidth = null;
-  }
-}
 
 root.addEventListener('pointerdown', (e) => {
   if (!editing || e.button !== 0) return;
@@ -208,12 +218,14 @@ root.addEventListener('pointerdown', (e) => {
   resizing = {
     fromLeft: handle.dataset.resize === 'West',
     startScreenX: e.screenX,
-    startWidth: window.innerWidth,
+    startZoom: zoom,
+    startBoxW: Math.max(1, naturalW * zoom),
     pointerId: e.pointerId,
   };
+  fitKeepRight = resizing.fromLeft;
   try {
-    // Keep receiving moves even when the cursor leaves the (still small) window. The handle element
-    // gets re-rendered while the window changes size, so capture on the persistent root instead.
+    // Keep receiving moves even when the cursor leaves the window. The handle elements are re-created on
+    // every render, so capture on the persistent root instead.
     root.setPointerCapture(e.pointerId);
   } catch {
     /* not fatal: events still arrive while the cursor is over the window */
@@ -223,15 +235,23 @@ root.addEventListener('pointerdown', (e) => {
 root.addEventListener('pointermove', (e) => {
   if (!resizing || e.pointerId !== resizing.pointerId) return;
   const dx = e.screenX - resizing.startScreenX;
-  pendingWidth = resizing.startWidth + (resizing.fromLeft ? -dx : dx);
-  requestAnimationFrame(flushResize); // at most one backend call per frame
+  const boxW = Math.max(20, resizing.startBoxW + (resizing.fromLeft ? -dx : dx));
+  const next = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, resizing.startZoom * (boxW / resizing.startBoxW)));
+  if (next !== zoom) {
+    zoom = next;
+    renderSoon(); // at most one render (and one backend call) per frame
+  }
 });
 
 function endResize(e: PointerEvent): void {
   if (!resizing || e.pointerId !== resizing.pointerId) return;
-  flushResize();
   try { root.releasePointerCapture(e.pointerId); } catch { /* already released */ }
   resizing = null;
+  // Settle with the drag's edge rule still applied: a quick release can arrive before the last queued
+  // frame, and that frame must not move the edge that was supposed to stay put. Only afterwards go back
+  // to automatic anchoring (the next size change will use it).
+  render();
+  fitKeepRight = null;
 }
 root.addEventListener('pointerup', endResize);
 root.addEventListener('pointercancel', endResize);
@@ -242,7 +262,11 @@ root.addEventListener('click', (e) => {
   switch (btn.dataset.edit) {
     case 'save': void api.overlayEditFinish(true); break;
     case 'cancel': void api.overlayEditFinish(false); break;
-    case 'reset': void api.overlayEditReset(); break;
+    case 'reset':
+      void api.overlayEditReset();
+      zoom = 1; // Reset puts the zoom back too
+      render();
+      break;
   }
 });
 
@@ -257,18 +281,10 @@ window.addEventListener('keydown', (e) => {
   else if (e.key === 'Escape') void api.overlayEditFinish(false);
 });
 
-// The zoom follows the window width, so a width change must re-render. A ResizeObserver is used
-// rather than the window "resize" event: when the window is resized natively from the backend,
-// WKWebView (macOS) stops delivering "resize" after the first time, while the observer keeps firing.
-let renderedWidth = -1;
-new ResizeObserver(() => {
-  if (window.innerWidth === renderedWidth) return; // height-only changes (content fit) need no re-render
-  render();
-}).observe(document.documentElement);
-
 async function main(): Promise<void> {
   const state = await api.getState();
   settings = state.settings;
+  zoom = settings.overlay.scale;
   setLang(settings.language);
   snapshot = state.snapshot;
   editing = state.overlay_editing;
@@ -285,6 +301,7 @@ async function main(): Promise<void> {
   await events.onSettings((s) => {
     settings = s;
     setLang(s.language);
+    if (!editing) zoom = s.overlay.scale; // while editing, the unsaved zoom is the truth
     render();
     scheduleHide();
   });

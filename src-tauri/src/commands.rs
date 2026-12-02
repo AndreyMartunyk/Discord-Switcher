@@ -161,11 +161,6 @@ pub fn overlay_edit_drag(app: AppHandle) {
 }
 
 #[tauri::command]
-pub fn overlay_edit_resize_to(app: AppHandle, width: f64, from_left: bool) {
-    overlay::resize_to(&app, width, from_left);
-}
-
-#[tauri::command]
 pub fn js_log(level: String, msg: String) {
     let msg: String = msg.chars().take(500).collect();
     match level.as_str() {
@@ -176,6 +171,6 @@ pub fn js_log(level: String, msg: String) {
 }
 
 #[tauri::command]
-pub fn overlay_fit(app: AppHandle, height: f64) {
-    overlay::fit_height(&app, height);
+pub fn overlay_fit(app: AppHandle, width: f64, height: f64, keep_right: Option<bool>, zoom: f64) {
+    overlay::fit(&app, width, height, keep_right, zoom);
 }

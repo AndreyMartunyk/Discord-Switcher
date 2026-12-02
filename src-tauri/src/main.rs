@@ -53,7 +53,6 @@ fn main() {
             commands::overlay_edit_reset,
             commands::overlay_edit_nudge,
             commands::overlay_edit_drag,
-            commands::overlay_edit_resize_to,
             commands::js_log,
             commands::overlay_fit,
         ])
@@ -117,6 +116,7 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error + Send + 
         overlay_editing: Default::default(),
         snap_generation: Default::default(),
         last_anchor: Mutex::new(None),
+        edit_zoom: Mutex::new(None),
     });
 
     tray::create(&handle)?;

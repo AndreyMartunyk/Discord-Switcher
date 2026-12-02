@@ -17,7 +17,7 @@ use serde::Serialize;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 use tauri::{
-    AppHandle, Emitter, LogicalSize, Manager, Monitor, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindow,
+    AppHandle, Emitter, Manager, Monitor, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindow,
     WebviewWindowBuilder, WindowEvent,
 };
 
@@ -186,27 +186,35 @@ fn place(app: &AppHandle, win: &WebviewWindow, o: &OverlaySettings) {
     set_window_rect(win, rect);
 }
 
-/// Called by the page whenever its content height changes (people joining/leaving, zoom).
-/// `height` is the card's height in logical pixels. The edge facing the screen edge stays put, so
-/// content grows towards the middle of the screen.
-pub fn fit_height(app: &AppHandle, height: f64) {
+/// Called by the page whenever the card's size changes (people joining/leaving, a longer name, a new
+/// zoom). `width`/`height` are the card's size in logical pixels (content × zoom). The edges facing the
+/// screen edges stay put, so the card grows towards the middle of the screen. `keep_right` overrides the
+/// horizontal choice (while dragging the left handle the right edge must not move).
+pub fn fit(app: &AppHandle, width: f64, height: f64, keep_right: Option<bool>, zoom: f64) {
     let Some(win) = app.get_webview_window(LABEL) else { return };
     let Some(monitor) = window_monitor(app, &win) else { return };
     let Some(cur) = window_rect(&win) else { return };
     let scale = monitor.scale_factor();
     let editing = is_editing(app);
+    let st = app.state::<AppState>();
 
-    let extra = if editing { 2 * margins(scale).1 } else { 0 };
-    let new_h = ((height.clamp(10.0, 4000.0) * scale).ceil() as i32) + extra;
-    if new_h == cur.h {
+    if editing {
+        *st.edit_zoom.lock().unwrap() = Some(zoom);
+    }
+
+    let (mx, mv) = if editing { margins(scale) } else { (0, 0) };
+    let area = area_of(&monitor);
+    let new_w = ((width.clamp(10.0, 8000.0) * scale).ceil() as i32) + 2 * mx;
+    let new_h = ((height.clamp(10.0, 8000.0) * scale).ceil() as i32) + 2 * mv;
+    if new_w == cur.w && new_h == cur.h {
         return;
     }
 
-    let saved = app.state::<AppState>().settings.read().unwrap().overlay.position;
-    let anchor = if editing { geometry::anchor(cur, area_of(&monitor)) } else { saved };
-    let mut next = geometry::refit_height(cur, new_h, geometry::is_bottom(anchor));
+    let anchor = if editing { geometry::anchor(cur, area) } else { st.settings.read().unwrap().overlay.position };
+    let right = keep_right.unwrap_or_else(|| geometry::is_right(anchor));
+    let mut next = geometry::refit(cur, new_w, new_h, right, geometry::is_bottom(anchor));
     if !editing {
-        next = geometry::clamp_into(next, area_of(&monitor), 1, 1);
+        next = geometry::clamp_into(next, area, 1, 1);
     }
     set_window_rect(&win, next);
 }
@@ -232,12 +240,9 @@ pub fn start_edit(app: &AppHandle) -> Result<(), String> {
     // Idempotent on purpose: if a previous session left things half-way, pressing the button again
     // simply puts the window (back) into edit mode.
     if !was_editing {
+        *st.edit_zoom.lock().unwrap() = None;
         place(app, &win, &settings);
     }
-    let _ = win.set_min_size(Some(LogicalSize::new(
-        geometry::MIN_W + 2.0 * geometry::MARGIN_X,
-        geometry::MIN_H + 2.0 * geometry::MARGIN_V,
-    )));
     let _ = win.set_resizable(true);
     let _ = win.set_focusable(true);
     let _ = win.set_ignore_cursor_events(false);
@@ -278,6 +283,9 @@ pub fn finish_edit(app: &AppHandle, save: bool) {
                     s.overlay.bounds = Some(geometry::to_bounds(snapped, area));
                     s.overlay.position = geometry::anchor(snapped, area);
                     s.overlay.monitor = monitor.name().cloned();
+                    if let Some(z) = *st.edit_zoom.lock().unwrap() {
+                        s.overlay.scale = z.clamp(0.5, 3.0);
+                    }
                     s.clone()
                 };
                 if let Err(e) = updated.save(&st.settings_path) {
@@ -291,9 +299,9 @@ pub fn finish_edit(app: &AppHandle, save: bool) {
 
     st.overlay_editing.store(false, Ordering::SeqCst);
     *st.last_anchor.lock().unwrap() = None;
+    *st.edit_zoom.lock().unwrap() = None;
 
     let overlay = st.settings.read().unwrap().overlay.clone();
-    let _ = win.set_min_size(None::<LogicalSize<f64>>);
     let _ = win.set_resizable(false);
     let _ = win.set_focusable(false);
     let _ = win.set_ignore_cursor_events(true);
@@ -323,6 +331,7 @@ pub fn reset_placement(app: &AppHandle) {
         s.overlay.bounds = None;
         s.overlay.monitor = None;
         s.overlay.position = Position::BottomRight;
+        s.overlay.scale = 1.0;
         s.clone()
     };
     let _ = updated.save(&st.settings_path);
@@ -347,26 +356,6 @@ pub fn start_drag(app: &AppHandle) {
         if let Err(e) = win.start_dragging() {
             tracing::warn!("start_dragging failed: {e}");
         }
-    }
-}
-
-/// Resizes the window horizontally to `width` logical pixels (the page drives this from pointer
-/// events; the OS-level resize drag isn't available on macOS). Width is the zoom, so this scales the
-/// card; the height then follows through `fit_height`. `from_left`: the left edge is being dragged,
-/// so the right edge stays put.
-pub fn resize_to(app: &AppHandle, width: f64, from_left: bool) {
-    if !is_editing(app) {
-        return;
-    }
-    let Some(win) = app.get_webview_window(LABEL) else { return };
-    let Some(monitor) = window_monitor(app, &win) else { return };
-    let Some(cur) = window_rect(&win) else { return };
-    let scale = monitor.scale_factor();
-    let min_w = ((geometry::MIN_W + 2.0 * geometry::MARGIN_X) * scale).round() as i32;
-    let max_w = area_of(&monitor).w;
-    let next = geometry::resize_width(cur, (width * scale).round() as i32, from_left, min_w, max_w);
-    if next != cur {
-        set_window_rect(&win, next);
     }
 }
 

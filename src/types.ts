@@ -60,6 +60,8 @@ export interface OverlaySettings {
   position: Position;
   monitor: string | null;
   bounds: Bounds | null;
+  /** Zoom of the whole card; width and height follow the content × zoom. */
+  scale: number;
   opacity: number;
   visibility: Visibility;
   hide_after_secs: number;

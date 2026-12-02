@@ -7,47 +7,77 @@ use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Manager};
 
-/// Tray menu texts. Only two languages exist, so a tiny `match` beats a dependency.
-fn menu_labels(lang: &str) -> (&'static str, &'static str) {
-    match lang {
-        "uk" => ("Налаштування…", "Вийти"),
-        _ => ("Settings…", "Quit"),
+/// The interface languages. Unknown codes mean English, like on the frontend.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Lang {
+    En,
+    Uk,
+    Ru,
+}
+
+impl Lang {
+    fn from_code(code: &str) -> Self {
+        match code {
+            "uk" => Lang::Uk,
+            "ru" => Lang::Ru,
+            _ => Lang::En,
+        }
     }
+
+    /// Picks the text for this language; a tiny `match` beats a translation dependency for a dozen strings.
+    fn pick<T>(self, en: T, uk: T, ru: T) -> T {
+        match self {
+            Lang::En => en,
+            Lang::Uk => uk,
+            Lang::Ru => ru,
+        }
+    }
+}
+
+/// Tray menu texts: (settings, quit).
+fn menu_labels(lang: &str) -> (&'static str, &'static str) {
+    Lang::from_code(lang).pick(("Settings…", "Quit"), ("Налаштування…", "Вийти"), ("Настройки…", "Выход"))
 }
 
 /// Text of the "updates" entry: a plain action normally, a call to action when an update is waiting.
 pub fn update_label(lang: &str, status: &UpdateStatus) -> String {
-    let uk = lang == "uk";
+    let l = Lang::from_code(lang);
     match status {
-        UpdateStatus::Available { version, .. } if uk => format!("⬆ Доступне оновлення: v{version}"),
-        UpdateStatus::Available { version, .. } => format!("⬆ Update available: v{version}"),
-        UpdateStatus::Downloading { percent } if uk => format!("Завантаження оновлення… {percent}%"),
-        UpdateStatus::Downloading { percent } => format!("Downloading update… {percent}%"),
-        UpdateStatus::Installing if uk => "Встановлення оновлення…".into(),
-        UpdateStatus::Installing => "Installing update…".into(),
-        UpdateStatus::Checking if uk => "Перевірка оновлень…".into(),
-        UpdateStatus::Checking => "Checking for updates…".into(),
-        _ if uk => "Перевірити оновлення…".into(),
-        _ => "Check for updates…".into(),
+        UpdateStatus::Available { version, .. } => l.pick(
+            format!("⬆ Update available: v{version}"),
+            format!("⬆ Доступне оновлення: v{version}"),
+            format!("⬆ Доступно обновление: v{version}"),
+        ),
+        UpdateStatus::Downloading { percent } => l.pick(
+            format!("Downloading update… {percent}%"),
+            format!("Завантаження оновлення… {percent}%"),
+            format!("Загрузка обновления… {percent}%"),
+        ),
+        UpdateStatus::Installing => l.pick("Installing update…", "Встановлення оновлення…", "Установка обновления…").into(),
+        UpdateStatus::Checking => l.pick("Checking for updates…", "Перевірка оновлень…", "Проверка обновлений…").into(),
+        _ => l.pick("Check for updates…", "Перевірити оновлення…", "Проверить обновления…").into(),
     }
 }
 
 pub fn status_text(s: &Snapshot, lang: &str) -> String {
-    let uk = lang == "uk";
+    let l = Lang::from_code(lang);
     match &s.link {
         Link::Ready => match s.channel.as_ref().and_then(|c| c.name.as_deref()) {
             Some(name) => format!("● {name}"),
-            None if uk => "● Підключено (не в голосовому)".into(),
-            None => "● Connected (not in voice)".into(),
+            None => l.pick("● Connected (not in voice)", "● Підключено (не в голосовому)", "● Подключено (не в голосовом)").into(),
         },
-        Link::WaitingForDiscord if uk => "○ Очікування Discord".into(),
-        Link::WaitingForDiscord => "○ Waiting for Discord".into(),
-        Link::Connecting if uk => "… Підключення".into(),
-        Link::Connecting => "… Connecting".into(),
-        Link::AwaitingApproval if uk => "… Підтвердьте запит у Discord".into(),
-        Link::AwaitingApproval => "… Approve the request in Discord".into(),
-        Link::Error { .. } if uk => "! Проблема зі з'єднанням (див. Налаштування)".into(),
-        Link::Error { .. } => "! Connection problem (see Settings)".into(),
+        Link::WaitingForDiscord => l.pick("○ Waiting for Discord", "○ Очікування Discord", "○ Ожидание Discord").into(),
+        Link::Connecting => l.pick("… Connecting", "… Підключення", "… Подключение").into(),
+        Link::AwaitingApproval => {
+            l.pick("… Approve the request in Discord", "… Підтвердьте запит у Discord", "… Подтвердите запрос в Discord").into()
+        }
+        Link::Error { .. } => l
+            .pick(
+                "! Connection problem (see Settings)",
+                "! Проблема зі з'єднанням (див. Налаштування)",
+                "! Проблема с соединением (см. Настройки)",
+            )
+            .into(),
     }
 }
 
@@ -136,37 +166,51 @@ mod tests {
         }
     }
 
+    const TRANSLATED: [&str; 2] = ["uk", "ru"];
+
     #[test]
-    fn every_link_state_has_text_in_both_languages() {
+    fn every_link_state_has_text_in_every_language() {
         let states = [Link::Ready, Link::WaitingForDiscord, Link::Connecting, Link::AwaitingApproval, Link::Error { message: "x".into() }];
         for l in states {
             let en = status_text(&snap(l.clone(), None), "en");
-            let uk = status_text(&snap(l, None), "uk");
-            assert!(!en.is_empty() && !uk.is_empty());
+            let uk = status_text(&snap(l.clone(), None), "uk");
+            let ru = status_text(&snap(l, None), "ru");
+            assert!(!en.is_empty() && !uk.is_empty() && !ru.is_empty());
             assert_ne!(en, uk, "Ukrainian text must differ from English");
+            assert_ne!(en, ru, "Russian text must differ from English");
+            assert_ne!(uk, ru, "Russian text must differ from Ukrainian");
         }
     }
 
     #[test]
     fn channel_name_is_shown_untranslated() {
         let s = snap(Link::Ready, Some("General"));
-        assert_eq!(status_text(&s, "uk"), "● General");
-        assert_eq!(status_text(&s, "en"), "● General");
-    }
-
-    #[test]
-    fn update_entry_has_text_in_both_languages_and_shows_the_version() {
-        let found = UpdateStatus::Available { version: "2.1.0".into(), notes: None };
-        assert!(update_label("en", &found).contains("v2.1.0") && update_label("uk", &found).contains("v2.1.0"));
-        for st in [UpdateStatus::Idle, UpdateStatus::UpToDate, UpdateStatus::Checking, UpdateStatus::Installing, UpdateStatus::Downloading { percent: 40 }, found] {
-            assert_ne!(update_label("en", &st), update_label("uk", &st), "{st:?}");
+        for lang in ["en", "uk", "ru"] {
+            assert_eq!(status_text(&s, lang), "● General");
         }
-        assert!(update_label("uk", &UpdateStatus::Downloading { percent: 40 }).contains("40%"));
     }
 
     #[test]
-    fn unknown_language_means_english() {
+    fn update_entry_has_text_in_every_language_and_shows_the_version() {
+        let found = UpdateStatus::Available { version: "2.1.0".into(), notes: None };
+        for lang in ["en", "uk", "ru"] {
+            assert!(update_label(lang, &found).contains("v2.1.0"), "{lang}");
+        }
+        for st in [UpdateStatus::Idle, UpdateStatus::UpToDate, UpdateStatus::Checking, UpdateStatus::Installing, UpdateStatus::Downloading { percent: 40 }, found] {
+            for lang in TRANSLATED {
+                assert_ne!(update_label("en", &st), update_label(lang, &st), "{lang} {st:?}");
+            }
+            assert_ne!(update_label("uk", &st), update_label("ru", &st), "{st:?}");
+        }
+        for lang in ["uk", "ru"] {
+            assert!(update_label(lang, &UpdateStatus::Downloading { percent: 40 }).contains("40%"));
+        }
+    }
+
+    #[test]
+    fn menu_labels_per_language_and_unknown_means_english() {
         assert_eq!(menu_labels("xx"), ("Settings…", "Quit"));
         assert_eq!(menu_labels("uk"), ("Налаштування…", "Вийти"));
+        assert_eq!(menu_labels("ru"), ("Настройки…", "Выход"));
     }
 }

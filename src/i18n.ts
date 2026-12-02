@@ -1,10 +1,12 @@
-// Interface translations. `uk` is typed as `Record<Key, string>`, so a key missing in Ukrainian is a
-// compile error rather than an untranslated string in production.
+// Interface translations. `uk` and `ru` are typed as `Record<Key, string>`, so a key missing in a translation
+// is a compile error rather than an untranslated string in production. Language names are shown in their own
+// language, so a user who landed in the wrong one can still find theirs.
 
-export type Lang = 'en' | 'uk';
+export type Lang = 'en' | 'uk' | 'ru';
 export const LANGUAGES: { code: Lang; label: string }[] = [
   { code: 'en', label: 'English' },
   { code: 'uk', label: 'Українська' },
+  { code: 'ru', label: 'Русский' },
 ];
 
 const en = {
@@ -224,13 +226,116 @@ const uk: Record<Key, string> = {
   cancel: 'Скасувати',
 };
 
-export const dictionaries: Record<Lang, Record<Key, string>> = { en, uk };
+const ru: Record<Key, string> = {
+  sectionLanguage: 'Язык',
+  languageLabel: 'Язык интерфейса',
+
+  statusConnected: 'Подключено',
+  statusWaiting: 'Ожидание Discord…',
+  statusConnecting: 'Подключение…',
+  statusApprove: 'Подтвердите запрос в Discord',
+  statusProblem: 'Проблема',
+  inChannel: 'в 🔊 {name} · {count}',
+  errorRetrying: 'Повторяю попытку автоматически.',
+  waitHint: 'Запустите Discord — приложение подключится само, нажимать ничего не нужно.',
+  noClientId: 'В этой сборке нет идентификатора приложения Discord (при сборке не хватало DISCORD_CLIENT_ID).',
+
+  tabApp: 'Приложение',
+
+  sectionChannels: 'Каналы',
+  connectToPick: 'Подключитесь к Discord, чтобы выбрать каналы.',
+  connectToPickKept: 'Подключитесь к Discord, чтобы выбрать каналы (сохранённый список остаётся).',
+  server: 'Сервер',
+  chooseServer: '— выберите сервер —',
+  addToCycle: 'Добавить в список',
+  addVoiceChannel: '— добавить голосовой канал —',
+  noChannels: 'Каналов пока нет. Для «Следующего/Предыдущего» нужен хотя бы один.',
+  overlayColour: 'Цвет в оверлее',
+  resetColour: 'Сбросить цвет',
+  switchNow: 'Переключиться сейчас',
+
+  sectionShortcuts: 'Горячие клавиши',
+  pressKeys: 'Нажмите клавиши… (Esc — отмена)',
+  notSet: 'не задано',
+  actNext: 'Следующий канал',
+  actPrev: 'Предыдущий канал',
+  actLeave: 'Выйти из голосового канала',
+  actToggleEdit: 'Переместить/изменить размер оверлея (переключатель)',
+  goToChannel: 'Перейти в канал',
+  addShortcut: '+ Добавить сочетание',
+  shortcutForChannel: '+ клавиша для канала…',
+  noShortcuts: 'Горячих клавиш нет.',
+  shortcutsHint: 'Нажмите на сочетание, чтобы записать новое. Глобальные: работают, пока открыта игра.',
+  failedGeneric: 'ошибка',
+  recErrKey: 'Клавишу «{code}» нельзя использовать в глобальном сочетании',
+  recErrModifier: 'Добавьте хотя бы одну служебную клавишу (Ctrl, Alt, Shift, Win) — иначе клавиша перестанет работать везде',
+
+  sectionOverlay: 'Оверлей',
+  showOverlay: 'Показывать оверлей',
+  placement: 'Расположение',
+  customTag: '(своё)',
+  moveResize: 'Переместить и изменить размер…',
+  editingOnScreen: 'Редактирование на экране…',
+  resetBtn: 'Сбросить',
+  resetTitle: 'Вернуть размер и угол по умолчанию',
+  snapToCorner: 'Прикрепить к углу',
+  cornerTL: 'Слева вверху',
+  cornerTR: 'Справа вверху',
+  cornerBL: 'Слева внизу',
+  cornerBR: 'Справа внизу',
+  customOption: '— своё —',
+  monitor: 'Монитор',
+  monitorPrimarySel: 'Основной',
+  monitorLabel: 'Монитор {n} — {w}×{h}',
+  primarySuffix: ' (основной)',
+  visible: 'Видимость',
+  visAlways: 'Всегда',
+  visInVoice: 'Только в голосовом канале',
+  visOnActivity: 'Только когда что-то происходит',
+  hideAfter: 'Скрывать через (секунд)',
+  opacity: 'Непрозрачность',
+  showChannel: 'Показывать название канала',
+  showParticipants: 'Показывать, кто в канале',
+  showAvatars: 'Показывать аватары',
+  maxMembers: 'Макс. участников на экране',
+
+  sectionGeneral: 'Общее',
+  startWithWindows: 'Запускать вместе с Windows (свёрнуто в трей)',
+  sectionDiagnostics: 'Диагностика',
+  versionLogs: 'Версия {version} · журнал:',
+  showLog: 'Показать последний журнал',
+  hide: 'Скрыть',
+  save: 'Сохранить',
+  unsaved: 'Есть несохранённые изменения',
+  allSaved: 'Все изменения сохранены',
+  startFailed: 'Не удалось запустить страницу настроек: {error}',
+
+
+  sectionUpdates: 'Обновления',
+  updCurrent: 'Текущая версия: {version}',
+  updCheck: 'Проверить обновления',
+  updChecking: 'Проверка…',
+  updUpToDate: 'У вас последняя версия.',
+  updAvailable: 'Доступна версия {version}.',
+  updInstall: 'Установить и перезапустить',
+  updDownloading: 'Загрузка… {percent}%',
+  updInstalling: 'Установка — приложение перезапустится.',
+  updError: 'Не удалось обновить: {message}',
+  updAuto: 'Автоматически проверять обновления',
+
+  notInVoice: 'Не в голосовом',
+  moreCount: 'ещё {n}',
+  editHint: 'Перетащите, чтобы переместить · края — размер · ↑↓←→ — сдвиг',
+  cancel: 'Отмена',
+};
+
+export const dictionaries: Record<Lang, Record<Key, string>> = { en, uk, ru };
 
 let current: Lang = 'en';
 
 /** Unknown values fall back to English (e.g. a hand-edited settings file). */
 export function normalizeLang(value: string | undefined | null): Lang {
-  return value === 'uk' ? 'uk' : 'en';
+  return LANGUAGES.some((l) => l.code === value) ? (value as Lang) : 'en';
 }
 
 export function setLang(value: string | undefined | null): void {
@@ -248,9 +353,9 @@ export function t(key: Key, params?: Record<string, string | number>): string {
   return s;
 }
 
-/** Plural category. Ukrainian has "one / few / many" (1 учасник, 2 учасники, 5 учасників). */
+/** Plural category. Ukrainian and Russian have "one / few / many" (1 учасник, 2 учасники, 5 учасників; 1 участник, 2 участника, 5 участников). */
 export function pluralCategory(n: number, lang: Lang = current): 'one' | 'few' | 'many' {
-  if (lang === 'uk') {
+  if (lang === 'uk' || lang === 'ru') {
     const m10 = n % 10;
     const m100 = n % 100;
     if (m10 === 1 && m100 !== 11) return 'one';
@@ -263,6 +368,7 @@ export function pluralCategory(n: number, lang: Lang = current): 'one' | 'few' |
 const MEMBERS: Record<Lang, { one: string; few: string; many: string }> = {
   en: { one: 'member', few: 'members', many: 'members' },
   uk: { one: 'учасник', few: 'учасники', many: 'учасників' },
+  ru: { one: 'участник', few: 'участника', many: 'участников' },
 };
 
 export function membersText(n: number): string {

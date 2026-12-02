@@ -1,7 +1,7 @@
 # GP Discord Switcher
 
 Tray app (Windows) that switches your Discord voice channel with a global hotkey and shows an overlay with
-the current channel and who is in it. Built with Rust + [Tauri 2](https://tauri.app); English and Ukrainian UI.
+the current channel and who is in it. Built with Rust + [Tauri 2](https://tauri.app); English, Ukrainian and Russian UI.
 
 - Hotkeys: next / previous channel in your list, **a dedicated key for a specific channel**, leave voice,
   toggle the overlay's move/resize mode.

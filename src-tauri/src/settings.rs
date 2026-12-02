@@ -153,7 +153,7 @@ impl Settings {
                 h: b.h.clamp(0.02, 1.0),
             })
         });
-        if !matches!(self.language.as_str(), "en" | "uk") {
+        if !matches!(self.language.as_str(), "en" | "uk" | "ru") {
             self.language = "en".into();
         }
         self.overlay.scale = if self.overlay.scale.is_finite() { self.overlay.scale.clamp(0.5, 3.0) } else { 1.0 };
@@ -298,9 +298,14 @@ mod tests {
         s.language = "xx".into();
         s.sanitize();
         assert_eq!(s.language, "en");
-        s.language = "uk".into();
+        for known in ["en", "uk", "ru"] {
+            s.language = known.into();
+            s.sanitize();
+            assert_eq!(s.language, known);
+        }
+        s.language = "RU".into(); // codes are exact: anything else is not a language we have
         s.sanitize();
-        assert_eq!(s.language, "uk");
+        assert_eq!(s.language, "en");
     }
 
     #[test]

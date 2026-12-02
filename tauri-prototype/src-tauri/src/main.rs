@@ -113,7 +113,7 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error + Send + 
         client_id_configured: !CLIENT_ID.is_empty(),
         hotkey_reports: Mutex::new(vec![]),
         intended: Mutex::new(None),
-        tray_status: Mutex::new(None),
+        tray_items: Mutex::new(None),
         overlay_editing: Default::default(),
         snap_generation: Default::default(),
         last_anchor: Mutex::new(None),

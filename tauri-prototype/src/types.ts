@@ -49,7 +49,9 @@ export interface Bounds {
 
 export interface MonitorInfo {
   name: string;
-  label: string;
+  index: number;
+  width: number;
+  height: number;
   primary: boolean;
 }
 

@@ -45,7 +45,10 @@ fn find_monitor(app: &AppHandle, name: Option<&str>) -> Option<Monitor> {
 #[derive(Serialize)]
 pub struct MonitorInfo {
     pub name: String,
-    pub label: String,
+    /// 0-based position in the OS list (the UI shows it 1-based, in the user's language).
+    pub index: usize,
+    pub width: u32,
+    pub height: u32,
     pub primary: bool,
 }
 
@@ -58,11 +61,7 @@ pub fn list_monitors(app: &AppHandle) -> Vec<MonitorInfo> {
         .map(|(i, m)| {
             let name = m.name().cloned().unwrap_or_else(|| format!("monitor-{i}"));
             let is_primary = primary.as_deref() == Some(name.as_str());
-            MonitorInfo {
-                label: format!("Monitor {} — {}×{}{}", i + 1, m.size().width, m.size().height, if is_primary { " (primary)" } else { "" }),
-                primary: is_primary,
-                name,
-            }
+            MonitorInfo { index: i, width: m.size().width, height: m.size().height, primary: is_primary, name }
         })
         .collect()
 }

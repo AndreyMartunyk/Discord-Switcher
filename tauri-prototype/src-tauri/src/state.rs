@@ -15,6 +15,13 @@ pub struct HotkeyReport {
     pub error: Option<String>,
 }
 
+/// The tray menu entries whose text depends on the language / connection state.
+pub struct TrayItems {
+    pub status: MenuItem<Wry>,
+    pub settings: MenuItem<Wry>,
+    pub quit: MenuItem<Wry>,
+}
+
 pub struct AppState {
     pub settings: RwLock<Settings>,
     pub settings_path: PathBuf,
@@ -25,7 +32,7 @@ pub struct AppState {
     /// Channel we just asked Discord to switch to. Lets rapid repeated key presses chain
     /// (A→B→C) instead of all computing "next" from the stale current channel.
     pub intended: Mutex<Option<(String, Instant)>>,
-    pub tray_status: Mutex<Option<MenuItem<Wry>>>,
+    pub tray_items: Mutex<Option<TrayItems>>,
     /// True while the overlay is in move/resize mode.
     pub overlay_editing: AtomicBool,
     /// Last anchor corner sent to the overlay while editing (to avoid event spam).

@@ -1,6 +1,7 @@
 import './settings.css';
 import { api, events, installErrorLogging, jsLog } from './api';
 import { recordAccelerator } from './accelerator';
+import { LANGUAGES, membersText, normalizeLang, setLang, t, type Key } from './i18n';
 import type {
   Action, AppStateDto, GuildInfo, HotkeyReport, MonitorInfo, Position, Settings, Snapshot, Visibility, VoiceChannelInfo,
 } from './types';
@@ -24,6 +25,8 @@ let toast = '';
 let loadedFor = ''; // guild id whose channels are loaded
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+/** Translated text, escaped for use inside HTML. */
+const T = (key: Key, params?: Record<string, string | number>) => esc(t(key, params));
 const isReady = () => snapshot.link.kind === 'ready';
 
 function chName(id: string): string {
@@ -33,11 +36,11 @@ function chName(id: string): string {
 function linkPill(): string {
   const l = snapshot.link;
   switch (l.kind) {
-    case 'ready': return `<span class="pill ready">Connected${snapshot.user ? ` · ${esc(snapshot.user.username)}` : ''}</span>`;
-    case 'waiting_for_discord': return '<span class="pill wait">Waiting for Discord…</span>';
-    case 'connecting': return '<span class="pill wait">Connecting…</span>';
-    case 'awaiting_approval': return '<span class="pill wait">Approve the request in Discord</span>';
-    case 'error': return '<span class="pill error">Problem</span>';
+    case 'ready': return `<span class="pill ready">${T('statusConnected')}${snapshot.user ? ` · ${esc(snapshot.user.username)}` : ''}</span>`;
+    case 'waiting_for_discord': return `<span class="pill wait">${T('statusWaiting')}</span>`;
+    case 'connecting': return `<span class="pill wait">${T('statusConnecting')}</span>`;
+    case 'awaiting_approval': return `<span class="pill wait">${T('statusApprove')}</span>`;
+    case 'error': return `<span class="pill error">${T('statusProblem')}</span>`;
   }
 }
 
@@ -45,43 +48,53 @@ function opt(value: string, label: string, selected: boolean): string {
   return `<option value="${esc(value)}"${selected ? ' selected' : ''}>${esc(label)}</option>`;
 }
 
+function monitorLabel(m: MonitorInfo): string {
+  return t('monitorLabel', { n: m.index + 1, w: m.width, h: m.height }) + (m.primary ? t('primarySuffix') : '');
+}
+
 // ── Sections ────────────────────────────────────────────────────────────────
+
+function sectionLanguage(): string {
+  return `<section><h2>${T('sectionLanguage')}</h2>
+    <div class="row"><label for="lang">${T('languageLabel')}</label>
+      <select id="lang" data-change="language">${LANGUAGES.map((l) => opt(l.code, l.label, normalizeLang(draft.language) === l.code)).join('')}</select></div></section>`;
+}
 
 function sectionStatus(): string {
   const l = snapshot.link;
-  return `<section><h2>Discord</h2>
+  return `<section><h2>${T('sectionDiscord')}</h2>
     <div class="row"><span>${linkPill()}</span>
-      ${snapshot.channel ? `<span class="hint">in 🔊 ${esc(snapshot.channel.name ?? snapshot.channel.id)} · ${snapshot.participants.length} member(s)</span>` : ''}</div>
-    ${l.kind === 'error' ? `<div class="err">${esc(l.message)}</div><div class="hint">Retrying automatically.</div>` : ''}
-    ${l.kind === 'waiting_for_discord' ? '<div class="hint">Start Discord — the app connects by itself, nothing to click.</div>' : ''}
-    ${!info.client_id_configured ? '<div class="err">This build has no Discord application ID (DISCORD_CLIENT_ID missing at build time).</div>' : ''}
+      ${snapshot.channel ? `<span class="hint">${T('inChannel', { name: snapshot.channel.name ?? snapshot.channel.id, count: membersText(snapshot.participants.length) })}</span>` : ''}</div>
+    ${l.kind === 'error' ? `<div class="err">${esc(l.message)}</div><div class="hint">${T('errorRetrying')}</div>` : ''}
+    ${l.kind === 'waiting_for_discord' ? `<div class="hint">${T('waitHint')}</div>` : ''}
+    ${!info.client_id_configured ? `<div class="err">${T('noClientId')}</div>` : ''}
   </section>`;
 }
 
 function sectionChannels(): string {
   if (!isReady()) {
-    return `<section><h2>Channels</h2><div class="hint">Connect to Discord to pick channels${draft.channel_ids.length ? ' (your saved list is kept)' : ''}.</div>
+    return `<section><h2>${T('sectionChannels')}</h2><div class="hint">${T(draft.channel_ids.length ? 'connectToPickKept' : 'connectToPick')}</div>
       ${channelList()}</section>`;
   }
   const available = channels.filter((c) => !draft.channel_ids.includes(c.id));
-  return `<section><h2>Channels</h2>
-    <div class="row"><label>Server</label>
-      <select data-change="guild">${opt('', '— choose a server —', !draft.guild_id)}${guilds.map((g) => opt(g.id, g.name, g.id === draft.guild_id)).join('')}</select></div>
-    ${draft.guild_id ? `<div class="row"><label>Add to cycle</label>
-      <select data-change="add-channel">${opt('', '— add a voice channel —', true)}${available.map((c) => opt(c.id, `🔊 ${c.name}`, false)).join('')}</select></div>` : ''}
+  return `<section><h2>${T('sectionChannels')}</h2>
+    <div class="row"><label>${T('server')}</label>
+      <select data-change="guild">${opt('', t('chooseServer'), !draft.guild_id)}${guilds.map((g) => opt(g.id, g.name, g.id === draft.guild_id)).join('')}</select></div>
+    ${draft.guild_id ? `<div class="row"><label>${T('addToCycle')}</label>
+      <select data-change="add-channel">${opt('', t('addVoiceChannel'), true)}${available.map((c) => opt(c.id, `🔊 ${c.name}`, false)).join('')}</select></div>` : ''}
     ${channelList()}
   </section>`;
 }
 
 function channelList(): string {
-  if (draft.channel_ids.length === 0) return '<div class="hint">No channels yet. Next/Previous need at least one.</div>';
+  if (draft.channel_ids.length === 0) return `<div class="hint">${T('noChannels')}</div>`;
   return `<div class="list">${draft.channel_ids.map((id, i) => {
     const color = draft.channel_colors[id];
     return `<div class="item" style="${color ? `border-left-color:${color}` : ''}">
       <span class="num">${i + 1}</span><span class="grow">🔊 ${esc(chName(id))}</span>
-      <input type="color" value="${color ?? '#5865f2'}" data-color="${esc(id)}" title="Overlay colour" />
-      ${color ? `<button data-act="reset-color" data-id="${esc(id)}" title="Reset colour">↺</button>` : ''}
-      <button data-act="go" data-id="${esc(id)}" ${isReady() ? '' : 'disabled'} title="Switch now">▶</button>
+      <input type="color" value="${color ?? '#5865f2'}" data-color="${esc(id)}" title="${T('overlayColour')}" />
+      ${color ? `<button data-act="reset-color" data-id="${esc(id)}" title="${T('resetColour')}">↺</button>` : ''}
+      <button data-act="go" data-id="${esc(id)}" ${isReady() ? '' : 'disabled'} title="${T('switchNow')}">▶</button>
       <button data-act="up" data-i="${i}" ${i === 0 ? 'disabled' : ''}>↑</button>
       <button data-act="down" data-i="${i}" ${i === draft.channel_ids.length - 1 ? 'disabled' : ''}>↓</button>
       <button data-act="remove-channel" data-id="${esc(id)}">×</button></div>`;
@@ -101,71 +114,71 @@ function sectionHotkeys(): string {
   const rows = draft.bindings.map((b, i) => {
     const rep = reports.find((r) => r.accelerator === b.accelerator);
     const bad = rep && !rep.ok;
-    const label = recording === i ? 'Press keys… (Esc cancels)' : b.accelerator || 'not set';
+    const label = recording === i ? t('pressKeys') : b.accelerator || t('notSet');
     const sel = actionKey(b.action);
     return `<div class="item"><span class="accel${recording === i ? ' rec' : ''}${bad ? ' bad' : ''}" data-act="record" data-i="${i}" style="cursor:pointer">${esc(label)}</span>
       <select data-change="action" data-i="${i}" class="grow">
-        ${opt('next', 'Next channel', sel === 'next')}${opt('prev', 'Previous channel', sel === 'prev')}
-        ${opt('leave', 'Leave voice', sel === 'leave')}
-        ${opt('toggle_overlay_edit', 'Move/resize overlay (toggle)', sel === 'toggle_overlay_edit')}
-        <optgroup label="Go to channel">${[...known].map(([id, name]) => opt(`channel:${id}`, `🔊 ${name}`, sel === `channel:${id}`)).join('')}</optgroup>
+        ${opt('next', t('actNext'), sel === 'next')}${opt('prev', t('actPrev'), sel === 'prev')}
+        ${opt('leave', t('actLeave'), sel === 'leave')}
+        ${opt('toggle_overlay_edit', t('actToggleEdit'), sel === 'toggle_overlay_edit')}
+        <optgroup label="${T('goToChannel')}">${[...known].map(([id, name]) => opt(`channel:${id}`, `🔊 ${name}`, sel === `channel:${id}`)).join('')}</optgroup>
       </select>
       <button data-act="remove-binding" data-i="${i}">×</button></div>
-      ${bad ? `<div class="err hint">${esc(rep!.error ?? 'failed')}</div>` : ''}`;
+      ${bad ? `<div class="err hint">${esc(rep!.error ?? t('failedGeneric'))}</div>` : ''}`;
   }).join('');
 
-  const add = `<div class="row"><button data-act="add-binding">+ Add shortcut</button>
-    ${isReady() && channels.length ? `<select data-change="add-binding-channel"><option value="">+ shortcut for a channel…</option>${channels.map((c) => opt(c.id, `🔊 ${c.name}`, false)).join('')}</select>` : ''}</div>`;
+  const add = `<div class="row"><button data-act="add-binding">${T('addShortcut')}</button>
+    ${isReady() && channels.length ? `<select data-change="add-binding-channel"><option value="">${T('shortcutForChannel')}</option>${channels.map((c) => opt(c.id, `🔊 ${c.name}`, false)).join('')}</select>` : ''}</div>`;
 
-  return `<section><h2>Shortcuts</h2>${recordHint ? `<div class="warn hint">${esc(recordHint)}</div>` : ''}
-    <div class="list">${rows || '<div class="hint">No shortcuts.</div>'}</div>${add}
-    <div class="hint">Click a shortcut to record a new one. Global: works while a game is focused.</div></section>`;
+  return `<section><h2>${T('sectionShortcuts')}</h2>${recordHint ? `<div class="warn hint">${esc(recordHint)}</div>` : ''}
+    <div class="list">${rows || `<div class="hint">${T('noShortcuts')}</div>`}</div>${add}
+    <div class="hint">${T('shortcutsHint')}</div></section>`;
 }
 
 function sectionOverlay(): string {
   const o = draft.overlay;
-  const positions: [Position, string][] = [['top-left', 'Top left'], ['top-right', 'Top right'], ['bottom-left', 'Bottom left'], ['bottom-right', 'Bottom right']];
-  const vis: [Visibility, string][] = [['always', 'Always'], ['in-voice', 'Only while in a voice channel'], ['on-activity', 'Only when something happens']];
-  const check = (key: string, label: string, val: boolean) =>
-    `<div class="row"><label for="${key}">${label}</label><input type="checkbox" id="${key}" data-check="${key}" ${val ? 'checked' : ''}/></div>`;
-  return `<section><h2>Overlay</h2>
-    ${check('overlay.enabled', 'Show overlay', o.enabled)}
+  const positions: [Position, Key][] = [['top-left', 'cornerTL'], ['top-right', 'cornerTR'], ['bottom-left', 'cornerBL'], ['bottom-right', 'cornerBR']];
+  const vis: [Visibility, Key][] = [['always', 'visAlways'], ['in-voice', 'visInVoice'], ['on-activity', 'visOnActivity']];
+  const check = (key: string, label: Key, val: boolean) =>
+    `<div class="row"><label for="${key}">${T(label)}</label><input type="checkbox" id="${key}" data-check="${key}" ${val ? 'checked' : ''}/></div>`;
+  return `<section><h2>${T('sectionOverlay')}</h2>
+    ${check('overlay.enabled', 'showOverlay', o.enabled)}
     ${o.enabled ? `
-    <div class="row"><label>Placement ${o.bounds ? '<span class="hint">(custom)</span>' : ''}</label>
-      <button class="primary" data-act="edit-overlay" ${overlayEditing ? 'disabled' : ''}>${overlayEditing ? 'Editing on screen…' : 'Move & resize…'}</button>
-      <button data-act="reset-overlay" ${o.bounds || o.monitor ? '' : 'disabled'} title="Back to the default size and corner">Reset</button></div>
-    <div class="row"><label>Snap to corner</label><select data-change="position">${positions.map(([v, l]) => opt(v, l, !o.bounds && o.position === v)).join('')}${o.bounds ? opt('', '— custom —', true) : ''}</select></div>
-    ${monitors.length > 1 ? `<div class="row"><label>Monitor</label><select data-change="monitor">${opt('', 'Primary', !o.monitor)}${monitors.map((m) => opt(m.name, m.label, o.monitor === m.name)).join('')}</select></div>` : ''}
-    <div class="row"><label>Visible</label><select data-change="visibility">${vis.map(([v, l]) => opt(v, l, o.visibility === v)).join('')}</select></div>
-    ${o.visibility === 'on-activity' ? `<div class="row"><label>Hide after (seconds)</label><input type="number" min="1" max="60" value="${o.hide_after_secs}" data-num="overlay.hide_after_secs" style="width:70px"/></div>` : ''}
-    <div class="row"><label>Opacity <span id="opacity-label">${Math.round(o.opacity * 100)}%</span></label>
+    <div class="row"><label>${T('placement')} ${o.bounds ? `<span class="hint">${T('customTag')}</span>` : ''}</label>
+      <button class="primary" data-act="edit-overlay" ${overlayEditing ? 'disabled' : ''}>${overlayEditing ? T('editingOnScreen') : T('moveResize')}</button>
+      <button data-act="reset-overlay" ${o.bounds || o.monitor ? '' : 'disabled'} title="${T('resetTitle')}">${T('resetBtn')}</button></div>
+    <div class="row"><label>${T('snapToCorner')}</label><select data-change="position">${positions.map(([v, k]) => opt(v, t(k), !o.bounds && o.position === v)).join('')}${o.bounds ? opt('', t('customOption'), true) : ''}</select></div>
+    ${monitors.length > 1 ? `<div class="row"><label>${T('monitor')}</label><select data-change="monitor">${opt('', t('monitorPrimarySel'), !o.monitor)}${monitors.map((m) => opt(m.name, monitorLabel(m), o.monitor === m.name)).join('')}</select></div>` : ''}
+    <div class="row"><label>${T('visible')}</label><select data-change="visibility">${vis.map(([v, k]) => opt(v, t(k), o.visibility === v)).join('')}</select></div>
+    ${o.visibility === 'on-activity' ? `<div class="row"><label>${T('hideAfter')}</label><input type="number" min="1" max="60" value="${o.hide_after_secs}" data-num="overlay.hide_after_secs" style="width:70px"/></div>` : ''}
+    <div class="row"><label>${T('opacity')} <span id="opacity-label">${Math.round(o.opacity * 100)}%</span></label>
       <input type="range" min="0.2" max="1" step="0.05" value="${o.opacity}" data-range="overlay.opacity"/></div>
-    ${check('overlay.show_channel', 'Show channel name', o.show_channel)}
-    ${check('overlay.show_participants', 'Show who is in the channel', o.show_participants)}
-    ${o.show_participants ? `${check('overlay.show_avatars', 'Show avatars', o.show_avatars)}
-      <div class="row"><label>Max members shown</label><input type="number" min="1" max="25" value="${o.max_participants}" data-num="overlay.max_participants" style="width:70px"/></div>` : ''}
+    ${check('overlay.show_channel', 'showChannel', o.show_channel)}
+    ${check('overlay.show_participants', 'showParticipants', o.show_participants)}
+    ${o.show_participants ? `${check('overlay.show_avatars', 'showAvatars', o.show_avatars)}
+      <div class="row"><label>${T('maxMembers')}</label><input type="number" min="1" max="25" value="${o.max_participants}" data-num="overlay.max_participants" style="width:70px"/></div>` : ''}
     ` : ''}</section>`;
 }
 
 function sectionGeneral(): string {
-  return `<section><h2>General</h2>
-    <div class="row"><label for="launch">Start with Windows (minimised to tray)</label>
+  return `<section><h2>${T('sectionGeneral')}</h2>
+    <div class="row"><label for="launch">${T('startWithWindows')}</label>
       <input type="checkbox" id="launch" data-check="launch_at_startup" ${draft.launch_at_startup ? 'checked' : ''}/></div></section>`;
 }
 
 function sectionDiagnostics(): string {
-  return `<section><h2>Diagnostics</h2>
-    <div class="hint">Version ${esc(info.version)} · logs: <code>${esc(info.log_dir)}</code></div>
-    <div class="row"><button data-act="load-log">Show recent log</button>${logText ? '<button data-act="hide-log">Hide</button>' : ''}</div>
+  return `<section><h2>${T('sectionDiagnostics')}</h2>
+    <div class="hint">${T('versionLogs', { version: info.version })} <code>${esc(info.log_dir)}</code></div>
+    <div class="row"><button data-act="load-log">${T('showLog')}</button>${logText ? `<button data-act="hide-log">${T('hide')}</button>` : ''}</div>
     ${logText ? `<pre>${esc(logText)}</pre>` : ''}</section>`;
 }
 
 function render(): void {
   const active = document.activeElement?.id;
   app.innerHTML = `<h1>GP Discord Switcher <small>v${esc(info.version)}</small></h1>
-    ${sectionStatus()}${sectionChannels()}${sectionHotkeys()}${sectionOverlay()}${sectionGeneral()}${sectionDiagnostics()}
-    <div class="savebar"><button class="primary" data-act="save" ${dirty ? '' : 'disabled'}>Save</button>
-      <span class="hint">${dirty ? 'Unsaved changes' : 'All changes saved'}</span></div>
+    ${sectionLanguage()}${sectionStatus()}${sectionChannels()}${sectionHotkeys()}${sectionOverlay()}${sectionGeneral()}${sectionDiagnostics()}
+    <div class="savebar"><button class="primary" data-act="save" ${dirty ? '' : 'disabled'}>${T('save')}</button>
+      <span class="hint">${T(dirty ? 'unsaved' : 'allSaved')}</span></div>
     ${toast ? `<div class="toast">${esc(toast)}</div>` : ''}`;
   if (active) document.getElementById(active)?.focus();
 }
@@ -215,7 +228,11 @@ function onRecordKey(e: KeyboardEvent): void {
   if (e.code === 'Escape') { recordHint = ''; void stopRecording().then(render); return; }
   const r = recordAccelerator(e);
   if (r.kind === 'pending') return;
-  if (r.kind === 'invalid') { recordHint = r.reason; render(); return; }
+  if (r.kind === 'invalid') {
+    recordHint = r.reason === 'key' ? t('recErrKey', { code: r.code }) : t('recErrModifier');
+    render();
+    return;
+  }
   if (recording !== null) draft.bindings[recording].accelerator = r.accelerator;
   recordHint = '';
   dirty = true;
@@ -276,6 +293,11 @@ app.addEventListener('change', (ev) => {
   const i = Number(el.dataset.i);
   if (el.dataset.change) {
     switch (el.dataset.change) {
+      case 'language':
+        // Applies to this window right away; the overlay and the tray follow once saved.
+        draft.language = normalizeLang(el.value);
+        setLang(draft.language);
+        touch(); break;
       case 'guild':
         if (el.value !== draft.guild_id) { draft.guild_id = el.value; draft.channel_ids = []; loadedFor = ''; channels = []; void loadLists(); }
         touch(); break;
@@ -316,6 +338,7 @@ async function main(): Promise<void> {
   info = { version: s.version, log_dir: s.log_dir, client_id_configured: s.client_id_configured };
   snapshot = s.snapshot;
   draft = structuredClone(s.settings);
+  setLang(draft.language);
   reports = s.hotkeys;
   overlayEditing = s.overlay_editing;
   monitors = await api.listMonitors().catch(() => []);
@@ -363,4 +386,4 @@ async function main(): Promise<void> {
   });
 }
 
-main().catch((e) => { app.textContent = `Failed to start the settings UI: ${e}`; });
+main().catch((e) => { app.textContent = t('startFailed', { error: String(e) }); });

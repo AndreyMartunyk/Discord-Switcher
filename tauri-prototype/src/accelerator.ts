@@ -19,7 +19,8 @@ function keyName(code: string): string | null {
 
 export type Recorded =
   | { kind: 'pending' } // only modifiers so far
-  | { kind: 'invalid'; reason: string }
+  | { kind: 'invalid'; reason: 'key'; code: string } // key can't be part of a global shortcut
+  | { kind: 'invalid'; reason: 'modifier' } // needs at least one modifier
   | { kind: 'ok'; accelerator: string };
 
 export function recordAccelerator(e: KeyboardEvent): Recorded {
@@ -27,7 +28,7 @@ export function recordAccelerator(e: KeyboardEvent): Recorded {
     return { kind: 'pending' };
   }
   const key = keyName(e.code);
-  if (!key) return { kind: 'invalid', reason: `Key "${e.code}" can't be used in a global shortcut` };
+  if (!key) return { kind: 'invalid', reason: 'key', code: e.code };
 
   const mods: string[] = [];
   if (e.ctrlKey) mods.push('Ctrl');
@@ -37,7 +38,7 @@ export function recordAccelerator(e: KeyboardEvent): Recorded {
 
   const isFunctionKey = /^F\d+$/.test(key);
   if (mods.length === 0 && !isFunctionKey) {
-    return { kind: 'invalid', reason: 'Add at least one modifier (Ctrl, Alt, Shift, Win) — otherwise the key would stop working everywhere' };
+    return { kind: 'invalid', reason: 'modifier' };
   }
   return { kind: 'ok', accelerator: [...mods, key].join('+') };
 }

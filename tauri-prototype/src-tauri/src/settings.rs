@@ -147,6 +147,9 @@ impl Settings {
                 h: b.h.clamp(0.02, 1.0),
             })
         });
+        if !matches!(self.language.as_str(), "en" | "uk") {
+            self.language = "en".into();
+        }
         self.overlay.hide_after_secs = self.overlay.hide_after_secs.clamp(1, 60);
         self.overlay.max_participants = self.overlay.max_participants.clamp(1, 25);
 
@@ -280,6 +283,17 @@ mod tests {
         let (s, _) = Settings::load(&p);
         assert_eq!(s.overlay.bounds, None);
         assert_eq!(s.overlay.monitor, None);
+    }
+
+    #[test]
+    fn unknown_language_falls_back_to_english_and_known_ones_survive() {
+        let mut s = Settings::default();
+        s.language = "xx".into();
+        s.sanitize();
+        assert_eq!(s.language, "en");
+        s.language = "uk".into();
+        s.sanitize();
+        assert_eq!(s.language, "uk");
     }
 
     #[test]

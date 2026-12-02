@@ -1,5 +1,6 @@
 import './overlay.css';
 import { api, events, installErrorLogging, jsLog } from './api';
+import { setLang, t } from './i18n';
 import type { Participant, Position, Settings, Snapshot } from './types';
 
 installErrorLogging('overlay');
@@ -78,11 +79,11 @@ function editLayerHtml(zoom: number, cardH: number): string {
       <div class="handle corner c-sw" data-resize="West"></div><div class="handle corner c-se" data-resize="East"></div>
     </div>
     <div class="toolbar ${bottom ? 'at-bottom' : 'at-top'}">
-      <div class="hint">Drag to move · sides to resize · ↑↓←→ nudge</div>
+      <div class="hint">${esc(t('editHint'))}</div>
       <div class="buttons">
-        <button class="primary" data-edit="save">Save</button>
-        <button data-edit="cancel">Cancel</button>
-        <button class="danger" data-edit="reset">Reset</button>
+        <button class="primary" data-edit="save">${esc(t('save'))}</button>
+        <button data-edit="cancel">${esc(t('cancel'))}</button>
+        <button class="danger" data-edit="reset">${esc(t('resetBtn'))}</button>
       </div>
     </div>`;
 }
@@ -122,11 +123,11 @@ function render(): void {
         html += `<li class="member${speaking.has(p.id) ? ' speaking' : ''}">${avatarHtml(p, o.show_avatars)}<span class="name">${esc(p.name)}</span>${flags}</li>`;
       }
       const extra = view.participants.length - shown.length;
-      if (extra > 0) html += `<li class="more">+${extra} more</li>`;
+      if (extra > 0) html += `<li class="more">${esc(t('moreCount', { n: extra }))}</li>`;
       html += '</ul>';
     }
   } else {
-    html += `<div class="channel idle">${SPEAKER_ICON}<span>Not in voice</span></div>`;
+    html += `<div class="channel idle">${SPEAKER_ICON}<span>${esc(t('notInVoice'))}</span></div>`;
   }
 
   // The window is exactly the card (plus the editing margin): width sets the zoom.
@@ -268,6 +269,7 @@ new ResizeObserver(() => {
 async function main(): Promise<void> {
   const state = await api.getState();
   settings = state.settings;
+  setLang(settings.language);
   snapshot = state.snapshot;
   editing = state.overlay_editing;
   visibleUntil = Date.now() + settings.overlay.hide_after_secs * 1000;
@@ -282,6 +284,7 @@ async function main(): Promise<void> {
   });
   await events.onSettings((s) => {
     settings = s;
+    setLang(s.language);
     render();
     scheduleHide();
   });

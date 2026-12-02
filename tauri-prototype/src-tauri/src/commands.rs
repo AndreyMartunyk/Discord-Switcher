@@ -53,6 +53,7 @@ pub fn save_settings(app: AppHandle, state: State<'_, AppState>, mut settings: S
     *state.hotkey_reports.lock().unwrap() = reports.clone();
 
     overlay::sync(&app, &settings.overlay);
+    crate::tray::apply_language(&app);
     apply_autostart(&app, settings.launch_at_startup);
 
     let _ = app.emit("settings", &settings);

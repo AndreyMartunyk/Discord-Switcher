@@ -13,8 +13,8 @@ pub fn show_main(app: &AppHandle) {
     }
     let built = WebviewWindowBuilder::new(app, MAIN, WebviewUrl::App("index.html".into()))
         .title("GP Discord Switcher")
-        .inner_size(560.0, 820.0)
-        .min_inner_size(480.0, 560.0)
+        .inner_size(860.0, 640.0)
+        .min_inner_size(560.0, 440.0)
         .center()
         // macOS: without this the first click on an inactive window only activates it and is lost.
         .accept_first_mouse(true)

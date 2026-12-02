@@ -65,15 +65,17 @@ function sectionLanguage(): string {
       <select id="lang" data-change="language">${LANGUAGES.map((l) => opt(l.code, l.label, normalizeLang(draft.language) === l.code)).join('')}</select></div></section>`;
 }
 
-function sectionStatus(): string {
+const TABS: [Tab, Key][] = [['channels', 'sectionChannels'], ['hotkeys', 'sectionShortcuts'], ['overlay', 'sectionOverlay'], ['app', 'tabApp']];
+
+/** Page title + the connection state, so it is visible on every page. Long messages go below. */
+function pageHead(): string {
   const l = snapshot.link;
-  return `<section class="status">
-    <div class="row"><span>${linkPill()}</span>
-      ${snapshot.channel ? `<span class="hint">${T('inChannel', { name: snapshot.channel.name ?? snapshot.channel.id, count: membersText(snapshot.participants.length) })}</span>` : ''}</div>
+  const title = TABS.find(([id]) => id === tab)![1];
+  return `<header class="page-head"><h1>${T(title)}</h1>
+      <div class="status-line">${linkPill()}${snapshot.channel ? `<span class="hint">${T('inChannel', { name: snapshot.channel.name ?? snapshot.channel.id, count: membersText(snapshot.participants.length) })}</span>` : ''}</div></header>
     ${l.kind === 'error' ? `<div class="err">${esc(l.message)}</div><div class="hint">${T('errorRetrying')}</div>` : ''}
     ${l.kind === 'waiting_for_discord' ? `<div class="hint">${T('waitHint')}</div>` : ''}
-    ${!info.client_id_configured ? `<div class="err">${T('noClientId')}</div>` : ''}
-  </section>`;
+    ${!info.client_id_configured ? `<div class="err">${T('noClientId')}</div>` : ''}`;
 }
 
 function sectionChannels(): string {
@@ -200,12 +202,23 @@ function sectionDiagnostics(): string {
     ${logText ? `<pre>${esc(logText)}</pre>` : ''}</section>`;
 }
 
-function tabsHtml(): string {
-  const tabs: [Tab, Key][] = [['channels', 'sectionChannels'], ['hotkeys', 'sectionShortcuts'], ['overlay', 'sectionOverlay'], ['app', 'tabApp']];
+const ICONS: Record<Tab, string> = {
+  channels: '<path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02z"/>',
+  hotkeys: '<path d="M20 5H4c-1.1 0-1.99.9-1.99 2L2 17c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm-9 3h2v2h-2V8zm0 3h2v2h-2v-2zM8 8h2v2H8V8zm0 3h2v2H8v-2zm-1 2H5v-2h2v2zm0-3H5V8h2v2zm9 7H8v-2h8v2zm0-4h-2v-2h2v2zm0-3h-2V8h2v2zm3 3h-2v-2h2v2zm0-3h-2V8h2v2z"/>',
+  overlay: '<path d="M19 7h-8v6h8V7zm2-4H3c-1.1 0-2 .9-2 2v14c0 1.1.9 1.98 2 1.98h18c1.1 0 2-.88 2-1.98V5c0-1.1-.9-2-2-2zm0 16.01H3V4.98h18v14.03z"/>',
+  app: '<path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58c.18-.14.23-.41.12-.61l-1.92-3.32c-.12-.22-.37-.29-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54c-.04-.24-.24-.41-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58c-.18.14-.23.41-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"/>',
+};
+
+/** Left sidebar: the app name and one button per page. */
+function sidebarHtml(): string {
   const news = updateStatus.kind === 'available';
-  return `<nav class="tabs" role="tablist">${tabs.map(([id, key]) =>
-    `<button id="tab-${id}" role="tab" aria-selected="${tab === id}" class="tab${tab === id ? ' active' : ''}" data-act="tab" data-tab="${id}">${T(key)}${
-      id === 'app' && news ? `<span class="dot" title="${esc(t('updAvailable', { version: `v${(updateStatus as { version: string }).version}` }))}"></span>` : ''}</button>`).join('')}</nav>`;
+  const items = TABS.map(([id, key]) =>
+    `<button id="tab-${id}" role="tab" aria-selected="${tab === id}" class="tab nav-item${tab === id ? ' active' : ''}" data-act="tab" data-tab="${id}" title="${T(key)}">
+      <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">${ICONS[id]}</svg><span class="nav-label">${T(key)}</span>${
+      id === 'app' && news ? `<span class="dot" title="${esc(t('updAvailable', { version: `v${(updateStatus as { version: string }).version}` }))}"></span>` : ''}</button>`).join('');
+  return `<aside class="sidebar">
+    <div class="brand"><span class="brand-name">GP Discord Switcher</span><small>v${esc(info.version)}</small></div>
+    <nav class="nav" role="tablist" aria-orientation="vertical">${items}</nav></aside>`;
 }
 
 function tabContent(): string {
@@ -217,13 +230,25 @@ function tabContent(): string {
   }
 }
 
+let renderedTab: Tab | null = null;
+
 function render(): void {
   const active = document.activeElement?.id;
-  app.innerHTML = `<h1>GP Discord Switcher <small>v${esc(info.version)}</small></h1>
-    ${sectionStatus()}${tabsHtml()}${tabContent()}
-    <div class="savebar"><button class="primary" data-act="save" ${dirty ? '' : 'disabled'}>${T('save')}</button>
-      <span class="hint">${T(dirty ? 'unsaved' : 'allSaved')}</span></div>
+  // The page scrolls inside `.content`; keep the position across re-renders, reset it on a page change.
+  const scroll = app.querySelector<HTMLElement>('.content')?.scrollTop ?? 0;
+  const samePage = renderedTab === tab;
+  renderedTab = tab;
+
+  app.innerHTML = `<div class="shell">${sidebarHtml()}
+    <main class="content">
+      <div class="content-inner">${pageHead()}${tabContent()}</div>
+      <div class="savebar"><button class="primary" data-act="save" ${dirty ? '' : 'disabled'}>${T('save')}</button>
+        <span class="hint">${T(dirty ? 'unsaved' : 'allSaved')}</span></div>
+    </main></div>
     ${toast ? `<div class="toast">${esc(toast)}</div>` : ''}`;
+
+  const content = app.querySelector<HTMLElement>('.content');
+  if (content && samePage) content.scrollTop = scroll;
   if (active) document.getElementById(active)?.focus();
 }
 

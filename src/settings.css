@@ -22,6 +22,9 @@ h2 { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: v
 .err { color: var(--err); } .ok { color: var(--ok); } .warn { color: var(--warn); }
 select, input[type=text], input[type=number] { background: var(--bg); color: var(--fg); border: 1px solid var(--bg3);
   border-radius: 6px; padding: 5px 8px; font: inherit; min-width: 0; }
+/* The popup list of a native <select> is drawn by the OS/WebView2; give it explicit colours so it is readable
+   on any WebView2 version (`color-scheme: dark` on :root covers the scrollbar and the default look). */
+option, optgroup { background: var(--bg2); color: var(--fg); }
 select:focus, input:focus { outline: 2px solid var(--amber); outline-offset: 0; }
 button:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
 input[type=checkbox], input[type=range], progress { accent-color: var(--violet); }

@@ -1394,7 +1394,6 @@ dependencies = [
  "tauri-plugin-autostart",
  "tauri-plugin-global-shortcut",
  "tauri-plugin-single-instance",
- "tauri-runtime",
  "tokio",
  "tracing",
  "tracing-appender",

@@ -20,7 +20,6 @@ use tauri::{
     AppHandle, Emitter, LogicalSize, Manager, Monitor, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindow,
     WebviewWindowBuilder, WindowEvent,
 };
-use tauri_runtime::ResizeDirection;
 
 pub const LABEL: &str = "overlay";
 
@@ -346,19 +345,29 @@ pub fn nudge(app: &AppHandle, dx: i32, dy: i32) {
 
 pub fn start_drag(app: &AppHandle) {
     if let Some(win) = app.get_webview_window(LABEL) {
-        let _ = win.start_dragging();
+        if let Err(e) = win.start_dragging() {
+            tracing::warn!("start_dragging failed: {e}");
+        }
     }
 }
 
-/// Only the horizontal directions are offered: width is the zoom, height follows the content.
-pub fn start_resize(app: &AppHandle, direction: &str) {
-    let dir = match direction {
-        "East" => ResizeDirection::East,
-        "West" => ResizeDirection::West,
-        _ => return,
-    };
-    if let Some(win) = app.get_webview_window(LABEL) {
-        let _ = win.as_ref().window().start_resize_dragging(dir);
+/// Resizes the window horizontally to `width` logical pixels (the page drives this from pointer
+/// events; the OS-level resize drag isn't available on macOS). Width is the zoom, so this scales the
+/// card; the height then follows through `fit_height`. `from_left`: the left edge is being dragged,
+/// so the right edge stays put.
+pub fn resize_to(app: &AppHandle, width: f64, from_left: bool) {
+    if !is_editing(app) {
+        return;
+    }
+    let Some(win) = app.get_webview_window(LABEL) else { return };
+    let Some(monitor) = window_monitor(app, &win) else { return };
+    let Some(cur) = window_rect(&win) else { return };
+    let scale = monitor.scale_factor();
+    let min_w = ((geometry::MIN_W + 2.0 * geometry::MARGIN_X) * scale).round() as i32;
+    let max_w = area_of(&monitor).w;
+    let next = geometry::resize_width(cur, (width * scale).round() as i32, from_left, min_w, max_w);
+    if next != cur {
+        set_window_rect(&win, next);
     }
 }
 

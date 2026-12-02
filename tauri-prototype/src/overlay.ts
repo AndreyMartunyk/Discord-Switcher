@@ -130,6 +130,7 @@ function render(): void {
   }
 
   // The window is exactly the card (plus the editing margin): width sets the zoom.
+  renderedWidth = window.innerWidth;
   const boxWidth = window.innerWidth - (editing ? 2 * MARGIN_X : 0);
   const zoom = Math.max(0.3, boxWidth / BASE_W);
   root.innerHTML = `<div class="card${visible ? '' : ' hidden'}" style="opacity:${o.opacity};transform:scale(${zoom});${color ? `--accent:${color}` : ''}">${html}</div>`;
@@ -175,15 +176,64 @@ function setEditing(active: boolean): void {
   scheduleHide();
 }
 
-// Pointer handling for move/resize mode: the OS does the actual dragging.
+// Moving: the OS does the dragging (works on macOS and Windows).
 root.addEventListener('mousedown', (e) => {
   if (!editing || e.button !== 0) return;
   const target = e.target as HTMLElement;
-  if (target.closest('[data-edit]')) return;
-  const handle = target.closest<HTMLElement>('[data-resize]');
-  if (handle) void api.overlayResize(handle.dataset.resize!);
-  else if (target.closest('[data-drag]')) void api.overlayDrag();
+  if (target.closest('[data-edit]') || target.closest('[data-resize]')) return;
+  if (target.closest('[data-drag]')) void api.overlayDrag();
 });
+
+// Resizing: done here with pointer events, because the OS-level resize drag does not exist on
+// macOS. Only the width matters (it is the zoom); the backend keeps the opposite edge fixed.
+// `screenX` is used instead of `clientX`: the window itself moves/grows while dragging, but
+// screen coordinates don't.
+interface ResizeDrag { fromLeft: boolean; startScreenX: number; startWidth: number; pointerId: number }
+let resizing: ResizeDrag | null = null;
+let pendingWidth: number | null = null;
+
+function flushResize(): void {
+  if (resizing && pendingWidth !== null) {
+    void api.overlayResizeTo(pendingWidth, resizing.fromLeft);
+    pendingWidth = null;
+  }
+}
+
+root.addEventListener('pointerdown', (e) => {
+  if (!editing || e.button !== 0) return;
+  const handle = (e.target as HTMLElement).closest<HTMLElement>('[data-resize]');
+  if (!handle) return;
+  e.preventDefault();
+  resizing = {
+    fromLeft: handle.dataset.resize === 'West',
+    startScreenX: e.screenX,
+    startWidth: window.innerWidth,
+    pointerId: e.pointerId,
+  };
+  try {
+    // Keep receiving moves even when the cursor leaves the (still small) window. The handle element
+    // gets re-rendered while the window changes size, so capture on the persistent root instead.
+    root.setPointerCapture(e.pointerId);
+  } catch {
+    /* not fatal: events still arrive while the cursor is over the window */
+  }
+});
+
+root.addEventListener('pointermove', (e) => {
+  if (!resizing || e.pointerId !== resizing.pointerId) return;
+  const dx = e.screenX - resizing.startScreenX;
+  pendingWidth = resizing.startWidth + (resizing.fromLeft ? -dx : dx);
+  requestAnimationFrame(flushResize); // at most one backend call per frame
+});
+
+function endResize(e: PointerEvent): void {
+  if (!resizing || e.pointerId !== resizing.pointerId) return;
+  flushResize();
+  try { root.releasePointerCapture(e.pointerId); } catch { /* already released */ }
+  resizing = null;
+}
+root.addEventListener('pointerup', endResize);
+root.addEventListener('pointercancel', endResize);
 
 root.addEventListener('click', (e) => {
   const btn = (e.target as HTMLElement).closest<HTMLElement>('[data-edit]');
@@ -206,8 +256,14 @@ window.addEventListener('keydown', (e) => {
   else if (e.key === 'Escape') void api.overlayEditFinish(false);
 });
 
-// The zoom follows the window width, so resizing the window scales the content.
-window.addEventListener('resize', () => render());
+// The zoom follows the window width, so a width change must re-render. A ResizeObserver is used
+// rather than the window "resize" event: when the window is resized natively from the backend,
+// WKWebView (macOS) stops delivering "resize" after the first time, while the observer keeps firing.
+let renderedWidth = -1;
+new ResizeObserver(() => {
+  if (window.innerWidth === renderedWidth) return; // height-only changes (content fit) need no re-render
+  render();
+}).observe(document.documentElement);
 
 async function main(): Promise<void> {
   const state = await api.getState();

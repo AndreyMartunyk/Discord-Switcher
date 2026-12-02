@@ -95,6 +95,13 @@ pub fn refit_height(cur: Rect, new_h: i32, keep_bottom: bool) -> Rect {
     Rect { y: if keep_bottom { cur.bottom() - new_h } else { cur.y }, h: new_h, ..cur }
 }
 
+/// Window after a horizontal resize to `new_w`. Dragging the left edge keeps the right edge fixed
+/// (`from_left`), dragging the right edge keeps the left one. Height is left to the content.
+pub fn resize_width(cur: Rect, new_w: i32, from_left: bool, min_w: i32, max_w: i32) -> Rect {
+    let w = new_w.clamp(min_w.min(max_w), max_w);
+    Rect { x: if from_left { cur.right() - w } else { cur.x }, w, ..cur }
+}
+
 pub fn is_bottom(p: Position) -> bool {
     matches!(p, Position::BottomLeft | Position::BottomRight)
 }
@@ -243,6 +250,31 @@ mod tests {
         let win = Rect { x: 0, y: 700, w: 300, h: 200 };
         let grown = refit_height(win, 320, true);
         assert_eq!(refit_height(grown, 200, true), win);
+    }
+
+    #[test]
+    fn resizing_the_right_edge_keeps_the_left_fixed() {
+        let cur = Rect { x: 100, y: 50, w: 300, h: 120 };
+        let r = resize_width(cur, 360, false, 200, 1000);
+        assert_eq!((r.x, r.w, r.y, r.h), (100, 360, 50, 120));
+    }
+
+    #[test]
+    fn resizing_the_left_edge_keeps_the_right_fixed() {
+        let cur = Rect { x: 100, y: 50, w: 300, h: 120 };
+        let r = resize_width(cur, 360, true, 200, 1000);
+        assert_eq!((r.x, r.right(), r.w), (40, 400, 360));
+        let shrunk = resize_width(cur, 250, true, 200, 1000);
+        assert_eq!((shrunk.x, shrunk.right()), (150, 400));
+    }
+
+    #[test]
+    fn resize_respects_min_and_max_width() {
+        let cur = Rect { x: 100, y: 50, w: 300, h: 120 };
+        assert_eq!(resize_width(cur, 10, false, 200, 1000).w, 200);
+        assert_eq!(resize_width(cur, 99999, false, 200, 1000).w, 1000);
+        assert_eq!(resize_width(cur, 10, true, 200, 1000).right(), 400, "right edge stays when clamped");
+        assert_eq!(resize_width(cur, 500, false, 2000, 1000).w, 1000, "min never exceeds max");
     }
 
     #[test]

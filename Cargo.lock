@@ -1461,7 +1461,7 @@ dependencies = [
 
 [[package]]
 name = "gp-discord"
-version = "2.0.11"
+version = "2.0.12"
 dependencies = [
  "discord-ipc",
  "serde",

@@ -32,6 +32,19 @@ Create an application in the [Developer Portal](https://discord.com/developers/a
 
 For releases, put the same two values into the repository secrets `DISCORD_CLIENT_ID` and `DISCORD_CLIENT_SECRET`.
 
+## Stream indicator (red dot)
+
+Discord's local RPC does not say who is sharing their screen, so the overlay gets that from a bot that sits in
+your server (its Gateway connection includes `self_stream`). One-time setup:
+
+1. Developer Portal → your application → **Bot** → *Reset Token* and copy it. No privileged intents are needed.
+2. **Installation / OAuth2 → URL Generator**: scope `bot`, permission *View Channels* only. Open the URL and add the
+   bot to the server. It also needs to be able to see the voice channels (check channel permissions if a channel is private).
+3. Put the token into `.env` as `DISCORD_BOT_TOKEN` and, for releases, into the repository secret `DISCORD_BOT_TOKEN`.
+
+Without the token the app works as before, just without the dot. The token is compiled into the installer like the client
+secret and has no permissions beyond seeing channels; reset it in the portal if it ever leaks.
+
 ## Develop
 
 Needs Rust (rustup) and Node 22.
@@ -80,6 +93,7 @@ latest.json>` points a dev build at another server (plain `http` is accepted in 
 
 ## Known limitations
 
+- The stream indicator only works on servers where the bot was added, and only for users the bot can see.
 - `DISCORD_CLIENT_SECRET` is compiled into the binary; Discord's RPC login needs it. Treat it as non-secret.
 - The login token is stored as plain JSON in the app data directory (scope is only `rpc`).
 - Technical messages that come straight from the backend (Discord errors, hotkey registration failures) are English only.

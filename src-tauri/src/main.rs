@@ -25,6 +25,9 @@ use tauri_plugin_autostart::MacosLauncher;
 
 const CLIENT_ID: &str = match option_env!("DISCORD_CLIENT_ID") { Some(v) => v, None => "" };
 const CLIENT_SECRET: &str = match option_env!("DISCORD_CLIENT_SECRET") { Some(v) => v, None => "" };
+/// Token of the bot that sits in the server and sees who is screen-sharing (optional: without it
+/// there is simply no stream indicator). See README, "Stream indicator".
+const BOT_TOKEN: &str = match option_env!("DISCORD_BOT_TOKEN") { Some(v) => v, None => "" };
 /// Must be registered as a redirect URI of the Discord application.
 const REDIRECT_URI: &str = "http://localhost";
 
@@ -125,6 +128,8 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error + Send + 
         pending_update: Mutex::new(None),
     });
 
+    spawn_stream_watcher(&handle);
+
     tray::create(&handle)?;
 
     let reports = hotkeys::apply(&handle, &settings.bindings);
@@ -141,6 +146,22 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error + Send + 
         windows::show_main(&handle);
     }
     Ok(())
+}
+
+/// Feeds "who is sharing their screen" (from the bot's Gateway connection) into the snapshot.
+fn spawn_stream_watcher(app: &AppHandle) {
+    if BOT_TOKEN.is_empty() {
+        tracing::info!("built without DISCORD_BOT_TOKEN; no stream indicator");
+        return;
+    }
+    let session = app.state::<AppState>().session.clone();
+    tauri::async_runtime::spawn(async move {
+        let (mut rx, _task) = discord_ipc::gateway::spawn(discord_ipc::gateway::GatewayConfig::new(BOT_TOKEN));
+        while rx.changed().await.is_ok() {
+            let ids: Vec<String> = rx.borrow_and_update().iter().cloned().collect();
+            session.set_streaming(ids);
+        }
+    });
 }
 
 /// Forwards session changes to the UI and tray. Purely event-driven: no polling, no timers

@@ -44,11 +44,12 @@ const DEMO: Snapshot = {
   user: null,
   channel: { id: 'demo', guild_id: null, name: 'General' },
   participants: [
-    { id: '1', name: 'Alice', username: 'alice', avatar: null, muted: false, deafened: false, streaming: true, bot: false },
-    { id: '2', name: 'Bob', username: 'bob', avatar: null, muted: true, deafened: false, streaming: false, bot: false },
-    { id: '3', name: 'Charlie', username: 'charlie', avatar: null, muted: false, deafened: true, streaming: false, bot: false },
+    { id: '1', name: 'Alice', username: 'alice', avatar: null, muted: false, deafened: false, bot: false },
+    { id: '2', name: 'Bob', username: 'bob', avatar: null, muted: true, deafened: false, bot: false },
+    { id: '3', name: 'Charlie', username: 'charlie', avatar: null, muted: false, deafened: true, bot: false },
   ],
   speaking: ['1'],
+  streaming: ['1'],
 };
 
 function esc(s: string): string {
@@ -70,9 +71,10 @@ function isActivity(prev: Snapshot | null, next: Snapshot): boolean {
   if (prev.channel?.id !== next.channel?.id) return true;
   if (prev.participants.length !== next.participants.length) return true;
   const before = new Map(prev.participants.map((p) => [p.id, p]));
+  if (prev.streaming.join() !== next.streaming.join()) return true;
   return next.participants.some((p) => {
     const b = before.get(p.id);
-    return !b || b.muted !== p.muted || b.deafened !== p.deafened || b.streaming !== p.streaming;
+    return !b || b.muted !== p.muted || b.deafened !== p.deafened;
   });
 }
 
@@ -124,10 +126,11 @@ function render(): void {
     if (o.show_participants) {
       const shown = view.participants.slice(0, o.max_participants);
       const speaking = new Set(view.speaking);
+      const streaming = new Set(view.streaming);
       html += '<ul class="members">';
       for (const p of shown) {
         const flags = p.deafened ? DEAF : p.muted ? MIC_OFF : '';
-        html += `<li class="member${speaking.has(p.id) ? ' speaking' : ''}">${avatarHtml(p, o.show_avatars)}<span class="name">${esc(p.name)}</span>${p.streaming ? LIVE_DOT : ''}${flags}</li>`;
+        html += `<li class="member${speaking.has(p.id) ? ' speaking' : ''}">${avatarHtml(p, o.show_avatars)}<span class="name">${esc(p.name)}</span>${streaming.has(p.id) ? LIVE_DOT : ''}${flags}</li>`;
       }
       const extra = view.participants.length - shown.length;
       if (extra > 0) html += `<li class="more">${esc(t('moreCount', { n: extra }))}</li>`;

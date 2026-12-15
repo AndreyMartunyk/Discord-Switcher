@@ -26,7 +26,7 @@ fn main() {
         vars.extend(read_env_file(&p));
     }
 
-    for key in ["DISCORD_CLIENT_ID", "DISCORD_CLIENT_SECRET"] {
+    for key in ["DISCORD_CLIENT_ID", "DISCORD_CLIENT_SECRET", "DISCORD_BOT_TOKEN"] {
         println!("cargo:rerun-if-env-changed={key}");
         let value = env::var(key)
             .ok()

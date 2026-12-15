@@ -14,7 +14,6 @@ export interface Participant {
   avatar: string | null;
   muted: boolean;
   deafened: boolean;
-  streaming: boolean;
   bot: boolean;
 }
 
@@ -24,6 +23,8 @@ export interface Snapshot {
   channel: { id: string; guild_id: string | null; name: string | null } | null;
   participants: Participant[];
   speaking: string[];
+  /** Users sharing their screen (needs the bot, see README). */
+  streaming: string[];
 }
 
 export type Action =

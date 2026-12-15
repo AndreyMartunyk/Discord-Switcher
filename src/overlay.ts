@@ -12,6 +12,8 @@ const MIC_OFF =
   '<svg class="flag" viewBox="0 0 24 24" fill="currentColor"><path d="M19 11h-1.7c0 .74-.16 1.43-.43 2.05l1.23 1.23c.56-.98.9-2.09.9-3.28zm-4.02.17c0-.06.02-.11.02-.17V5c0-1.66-1.34-3-3-3S9 3.34 9 5v.18l5.98 5.99zM4.27 3L3 4.27l6.01 6.01V11c0 1.66 1.33 3 2.99 3 .22 0 .44-.03.65-.08l1.66 1.66c-.71.33-1.5.52-2.31.52-2.76 0-5.3-2.1-5.3-5.1H5c0 3.41 2.72 6.23 6 6.72V21h2v-3.28c.91-.13 1.77-.45 2.54-.9L19.73 21 21 19.73 4.27 3z"/></svg>';
 const DEAF =
   '<svg class="flag" viewBox="0 0 24 24" fill="currentColor"><path d="M4.27 3L3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06c1.38-.31 2.63-.95 3.69-1.81L19.73 21 21 19.73l-9-9L4.27 3zM12 4L9.91 6.09 12 8.18V4z"/></svg>';
+/** Red "live" dot shown next to someone who is sharing their screen. */
+const LIVE_DOT = '<span class="live"></span>';
 
 let snapshot: Snapshot | null = null;
 let editing = false;
@@ -42,9 +44,9 @@ const DEMO: Snapshot = {
   user: null,
   channel: { id: 'demo', guild_id: null, name: 'General' },
   participants: [
-    { id: '1', name: 'Alice', username: 'alice', avatar: null, muted: false, deafened: false, bot: false },
-    { id: '2', name: 'Bob', username: 'bob', avatar: null, muted: true, deafened: false, bot: false },
-    { id: '3', name: 'Charlie', username: 'charlie', avatar: null, muted: false, deafened: true, bot: false },
+    { id: '1', name: 'Alice', username: 'alice', avatar: null, muted: false, deafened: false, streaming: true, bot: false },
+    { id: '2', name: 'Bob', username: 'bob', avatar: null, muted: true, deafened: false, streaming: false, bot: false },
+    { id: '3', name: 'Charlie', username: 'charlie', avatar: null, muted: false, deafened: true, streaming: false, bot: false },
   ],
   speaking: ['1'],
 };
@@ -70,7 +72,7 @@ function isActivity(prev: Snapshot | null, next: Snapshot): boolean {
   const before = new Map(prev.participants.map((p) => [p.id, p]));
   return next.participants.some((p) => {
     const b = before.get(p.id);
-    return !b || b.muted !== p.muted || b.deafened !== p.deafened;
+    return !b || b.muted !== p.muted || b.deafened !== p.deafened || b.streaming !== p.streaming;
   });
 }
 
@@ -125,7 +127,7 @@ function render(): void {
       html += '<ul class="members">';
       for (const p of shown) {
         const flags = p.deafened ? DEAF : p.muted ? MIC_OFF : '';
-        html += `<li class="member${speaking.has(p.id) ? ' speaking' : ''}">${avatarHtml(p, o.show_avatars)}<span class="name">${esc(p.name)}</span>${flags}</li>`;
+        html += `<li class="member${speaking.has(p.id) ? ' speaking' : ''}">${avatarHtml(p, o.show_avatars)}<span class="name">${esc(p.name)}</span>${p.streaming ? LIVE_DOT : ''}${flags}</li>`;
       }
       const extra = view.participants.length - shown.length;
       if (extra > 0) html += `<li class="more">${esc(t('moreCount', { n: extra }))}</li>`;

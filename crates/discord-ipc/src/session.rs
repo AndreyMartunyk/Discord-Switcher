@@ -465,6 +465,9 @@ async fn handle_event(
             sync_channel(cfg, conn, snap, subscribed, Some(id)).await?;
         }
         "VOICE_STATE_CREATE" | "VOICE_STATE_UPDATE" => {
+            if let Some(fields) = data.get("voice_state").and_then(Value::as_object) {
+                tracing::info!("{evt} voice_state fields: {:?}", fields.keys().collect::<Vec<_>>());
+            }
             if let Some(p) = parse_participant(data) {
                 snap.send_modify(|s| match s.participants.iter_mut().find(|x| x.id == p.id) {
                     Some(existing) => *existing = p,
@@ -554,6 +557,7 @@ async fn sync_channel(
     *subscribed = Some(id);
 
     let data = conn.request("GET_SELECTED_VOICE_CHANNEL", json!({}), None, t).await?;
+    log_voice_state_keys(&data);
     match parse_channel(&data) {
         Some((info, participants)) => snap.send_modify(|s| {
             s.channel = Some(info);
@@ -567,4 +571,20 @@ async fn sync_channel(
         }),
     }
     Ok(())
+}
+
+/// Logs which fields Discord puts in `voice_state` (names only, no user data). Discord's RPC is
+/// partly undocumented, so this is how to check whether e.g. `self_stream` is really sent.
+fn log_voice_state_keys(channel: &Value) {
+    let mut keys: Vec<&str> = channel
+        .get("voice_states")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|vs| vs.get("voice_state").and_then(Value::as_object))
+        .flat_map(|o| o.keys().map(String::as_str))
+        .collect();
+    keys.sort_unstable();
+    keys.dedup();
+    tracing::info!("voice_state fields seen: {keys:?}");
 }

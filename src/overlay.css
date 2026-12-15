@@ -35,6 +35,8 @@ html, body { margin: 0; background: transparent; overflow: hidden; height: 100%;
 .member.speaking .name { color: #fff; }
 .member:not(.speaking) .name { color: #c4c9ce; }
 .flag { width: 15px; height: 15px; flex: none; color: #f23f43; opacity: .9; }
+.live { width: 9px; height: 9px; flex: none; border-radius: 50%; background: #f23f43;
+  box-shadow: 0 0 0 2px rgba(242, 63, 67, .28); }
 .more { font-size: 12px; color: #9ca0a6; padding-left: 32px; }
 
 /* ── Move/resize mode ─────────────────────────────────────────────────────── */

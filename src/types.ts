@@ -14,6 +14,7 @@ export interface Participant {
   avatar: string | null;
   muted: boolean;
   deafened: boolean;
+  streaming: boolean;
   bot: boolean;
 }
 

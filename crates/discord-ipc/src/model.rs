@@ -40,6 +40,8 @@ pub struct Participant {
     pub avatar: Option<String>,
     pub muted: bool,
     pub deafened: bool,
+    /// Sharing their screen / Go Live.
+    pub streaming: bool,
     pub bot: bool,
 }
 
@@ -104,6 +106,10 @@ struct RawFlags {
     self_mute: bool,
     #[serde(default)]
     self_deaf: bool,
+    /// Go Live / screen share. Discord's documented RPC voice-state has no such field, so this
+    /// relies on the client sending it anyway; absent means `false`.
+    #[serde(default)]
+    self_stream: bool,
 }
 
 #[derive(Deserialize)]
@@ -134,6 +140,7 @@ pub fn parse_participant(v: &Value) -> Option<Participant> {
         avatar: raw.user.avatar,
         muted: raw.voice_state.mute || raw.voice_state.self_mute || raw.mute,
         deafened: raw.voice_state.deaf || raw.voice_state.self_deaf,
+        streaming: raw.voice_state.self_stream,
         bot: raw.user.bot,
     })
 }
@@ -186,6 +193,14 @@ mod tests {
                          "voice_state": { "self_mute": true, "deaf": true } });
         let p = parse_participant(&v).unwrap();
         assert!(p.muted && p.deafened);
+    }
+
+    #[test]
+    fn participant_streaming_flag() {
+        let on = json!({ "user": { "id": "1", "username": "u" }, "voice_state": { "self_stream": true } });
+        assert!(parse_participant(&on).unwrap().streaming);
+        let off = json!({ "user": { "id": "1", "username": "u" }, "voice_state": { "self_mute": true } });
+        assert!(!parse_participant(&off).unwrap().streaming, "absent field means not streaming");
     }
 
     #[test]
